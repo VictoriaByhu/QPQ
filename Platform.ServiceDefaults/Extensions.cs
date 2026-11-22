@@ -82,9 +82,10 @@ public static class Extensions
             {
                 tracing.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
-                    .AddSqlClientInstrumentation()
+                   // .AddSqlClientInstrumentation()
                     .AddSource("MongoDB.Driver.Core.Extensions.DiagnosticSources")
-                    .AddSource("BusinessActivitySource");
+                    .AddSource("BusinessActivitySource")
+                    .AddSource("Platform.Messaging"); // ЛАБ 08: трасування RabbitMQ
             });
 
         builder.AddOpenTelemetryExporters();
