@@ -25,6 +25,7 @@
     <ProjectReference Include="..\Platform.ServiceDefaults\Platform.ServiceDefaults.csproj" />
     <ProjectReference Include="..\QPQ.Reviews.Application\QPQ.Reviews.Application.csproj" />
     <ProjectReference Include="..\QPQ.Reviews.Infrastructure\QPQ.Reviews.Infrastructure.csproj" />
+    <ProjectReference Include="..\Platform.EventBus\Platform.EventBus.csproj" />
   </ItemGroup>
 
 </Project>
