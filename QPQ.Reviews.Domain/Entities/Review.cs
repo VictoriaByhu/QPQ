@@ -8,20 +8,21 @@ namespace QPQ.Reviews.Domain.Entities;
 public class Review : BaseEntity
 {
     public string ProductId { get; private set; }
+    public string SkillName { get; private set; } = string.Empty;
     public Author Author { get; private set; }
     public int Rating { get; set; }
     public string Comment { get; set; }
 
-    // Додано приватну колекцію (Критерії 2 та 10)
     private readonly List<string> _tags = new();
     public IReadOnlyCollection<string> Tags => _tags.AsReadOnly();
 
-    public Review(string productId, Author author, int rating, string comment)
+    public Review(string productId, Author author, int rating, string comment, string skillName = "")
     {
         if (rating < 1 || rating > 5)
             throw new ArgumentOutOfRangeException(nameof(rating), "Рейтинг має бути від 1 до 5.");
 
         ProductId = productId;
+        SkillName = skillName ?? string.Empty;
         Author = author;
         Rating = rating;
         Comment = comment ?? string.Empty;
@@ -37,5 +38,11 @@ public class Review : BaseEntity
 
         Touch();
         BumpVersion();
+    }
+
+    public void UpdateSkillName(string newSkillName)
+    {
+        SkillName = newSkillName ?? string.Empty;
+        Touch();
     }
 }

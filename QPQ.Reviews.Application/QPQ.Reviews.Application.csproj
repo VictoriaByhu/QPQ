@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\QPQ.Reviews.Domain\QPQ.Reviews.Domain.csproj" />
+    <ProjectReference Include="..\Platform.EventBus\Platform.EventBus.csproj" />
   </ItemGroup>
 
   <ItemGroup>
