@@ -124,7 +124,12 @@ public class ResilienceTests
         foreach (var p in new[] { critical, optional, bestEffort })
         {
             Assert.True(p.SamplingDuration >= p.AttemptTimeout * 2, $"{p.Name}: SamplingDuration must be ≥ 2 × AttemptTimeout");
-            Assert.True(p.TotalTimeout > p.AttemptTimeout, $"{p.Name}: total timeout must fit at least one attempt");
+
+            // Загальний таймаут вміщує всі спроби й затримки між ними (експоненційно: d, 2d, 4d, ...): інакше останні повтори
+            // обриваються ззовні, не потрапляють у вибірку circuit breaker, і ланцюг не розмикається.
+            var delays = Enumerable.Range(0, p.MaxRetryAttempts).Sum(i => p.RetryDelay.TotalSeconds * Math.Pow(2, i));
+            var needed = p.AttemptTimeout.TotalSeconds * (p.MaxRetryAttempts + 1) + delays;
+            Assert.True(p.TotalTimeout.TotalSeconds >= needed, $"{p.Name}: total timeout {p.TotalTimeout.TotalSeconds} s < {needed:0.0} s needed for all attempts");
         }
     }
 

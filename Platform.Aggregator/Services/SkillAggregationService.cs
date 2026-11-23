@@ -39,8 +39,8 @@ public sealed class SkillAggregationService(
     // Deadline gRPC-виклику — верхня межа ВСЬОГО виклику разом із повторами обох рівнів (HTTP-обробник і retry каналу).
     // Значення узгоджені з профілями ResilienceProfile: критичному Каталогу — більше часу, решті — менше,
     // щоб відповідь не чекала на другорядний сервіс довше, ніж сам він «вартий».
-    private static readonly TimeSpan CatalogDeadline = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan UserSkillsDeadline = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan CatalogDeadline = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan UserSkillsDeadline = TimeSpan.FromSeconds(7);
     private static readonly TimeSpan MatchingDeadline = TimeSpan.FromSeconds(3);
 
     public Task<FullSkillDto?> GetFullSkillAsync(int skillId, CancellationToken ct, bool refresh = false) =>
