@@ -4,6 +4,7 @@
     <ProjectReference Include="..\UserSkills.Dal\UserSkills.Dal.csproj" />
     <ProjectReference Include="..\UserSkills.Domain\UserSkills.Domain.csproj" />
     <ProjectReference Include="..\..\..\Platform.Caching\Platform.Caching.csproj" />
+    <ProjectReference Include="..\..\..\Platform.Metrics\Platform.Metrics.csproj" />
   </ItemGroup>
 
   <ItemGroup>
