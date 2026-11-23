@@ -7,14 +7,20 @@ using Catalog.Domain.Models;
 using Catalog.Domain.Specifications;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Platform.Messaging;
+using Platform.Messaging.Events;
+using Platform.Messaging.Publishing;
 
 namespace Catalog.Bll.Services;
 
 /// <summary>
 /// Бізнес-логіка навичок. Працює лише через репозиторії й Unit of Work; правила самої сутності
 /// перевіряє сутність, а сервіс — ті, для яких потрібні інші дані з бази (унікальність, існування).
+/// Лаб. 08: після успішного збереження публікує SkillChanged, за якою UserSkills і Matching оновлюють свої копії.
 /// </summary>
-public class SkillService(IUnitOfWork uow, IMapper mapper, ILogger<SkillService>? logger = null) : ISkillService
+public class SkillService(
+    IUnitOfWork uow, IMapper mapper, ILogger<SkillService>? logger = null,
+    IEventPublisher? publisher = null, ICorrelationIdAccessor? correlation = null) : ISkillService
 {
     private readonly ILogger _log = logger ?? NullLogger<SkillService>.Instance;
 
@@ -71,6 +77,7 @@ public class SkillService(IUnitOfWork uow, IMapper mapper, ILogger<SkillService>
         activity?.SetTag("skill.id", skill.Id);
         _log.LogInformation("Skill created: {SkillId} {Slug} in category {CategoryId} with {TagCount} tags",
             skill.Id, skill.Slug, input.CategoryId, input.TagIds?.Count() ?? 0);
+        await PublishSkillChangedAsync(skill, SkillChangeType.Created, previousName: null, ct);   // лише після SaveChanges
         return await GetByIdAsync(skill.Id, ct);
     }
 
@@ -90,11 +97,16 @@ public class SkillService(IUnitOfWork uow, IMapper mapper, ILogger<SkillService>
         if (rowVersion is not null)
             uow.Skills.SetOriginalRowVersion(skill, rowVersion);
 
+        var previousName = skill.Name;
         skill.Update(input.CategoryId, input.Name, input.Slug);
         skill.SetDetail(input.Description, input.IconUrl);
 
         await uow.SaveChangesAsync(ct);
         _log.LogInformation("Skill updated: {SkillId} {Slug}", id, skill.Slug);
+
+        // Подія іде і без перейменування: копії ідемпотентні, а повторне збереження дає змогу донести загублену подію.
+        await PublishSkillChangedAsync(skill, SkillChangeType.Updated,
+            previousName: previousName != skill.Name ? previousName : null, ct);
         return await GetByIdAsync(id, ct);
     }
 
@@ -107,6 +119,43 @@ public class SkillService(IUnitOfWork uow, IMapper mapper, ILogger<SkillService>
         skill.SoftDelete();
         await uow.SaveChangesAsync(ct);
         _log.LogInformation("Skill soft-deleted: {SkillId}", id);
+        await PublishSkillChangedAsync(skill, SkillChangeType.Deleted, previousName: null, ct);
+    }
+
+    /// <summary>
+    /// Публікація події ПІСЛЯ збереження: якщо SaveChanges кинув виняток, сюди керування не дійде. Збій брокера
+    /// не відкочує вже збережену зміну й не ламає запит — він логується з повним контекстом. Між збереженням
+    /// і публікацією застосунок може впасти, тоді подію буде втрачено; гарантію дає Transactional Outbox
+    /// (подія пишеться в БД тією ж транзакцією, фоновий процес її публікує) — тут не реалізовано.
+    /// </summary>
+    private async Task PublishSkillChangedAsync(
+        Skill skill, SkillChangeType changeType, string? previousName, CancellationToken ct)
+    {
+        if (publisher is null) return;
+
+        var routingKey = changeType switch
+        {
+            SkillChangeType.Created => MessagingTopology.RoutingKeys.SkillCreated,
+            SkillChangeType.Deleted => MessagingTopology.RoutingKeys.SkillDeleted,
+            _ => MessagingTopology.RoutingKeys.SkillUpdated
+        };
+
+        try
+        {
+            await publisher.PublishAsync(
+                new SkillChangedEvent(skill.Id, skill.Name, changeType, previousName)
+                {
+                    CorrelationId = correlation?.Current,
+                    OccurredAt = skill.IsDeleted ? skill.DeletedAt ?? DateTime.UtcNow : skill.UpdatedAt ?? skill.CreatedAt
+                },
+                MessagingTopology.CatalogExchange, routingKey, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogError(ex,
+                "Skill {SkillId} ({ChangeType}) is saved, but SkillChanged was NOT published; copies in other services stay stale until the next change",
+                skill.Id, changeType);
+        }
     }
 
     public async Task AddTagAsync(int skillId, int tagId, CancellationToken ct = default)
