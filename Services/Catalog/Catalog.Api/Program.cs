@@ -5,6 +5,7 @@ using Catalog.Api.Grpc;
 using Catalog.Api.Middleware;
 using Catalog.Bll.Caching;
 using Catalog.Bll.Mapping;
+using Catalog.Bll.Metrics;
 using Catalog.Bll.Services;
 using Catalog.Bll.Validators;
 using Catalog.Dal;
@@ -49,8 +50,12 @@ builder.AddTwoLevelCache("Catalog");
 // BLL: сервіси, AutoMapper і валідатори FluentValidation (викликаються явно в контролерах).
 // Кожен сервіс обгорнутий декоратором з кешем: контролери й gRPC залежать від інтерфейсу й не знають про кеш.
 builder.Services.AddScoped<SkillService>();
+// Лаб. 07: метрики стоять зовні кешу — гістограма тривалості показує те, що бачить клієнт (з попаданнями в кеш).
+builder.Services.AddSingleton<CatalogMetrics>();
 builder.Services.AddScoped<ISkillService>(sp =>
-    new CachedSkillService(sp.GetRequiredService<SkillService>(), sp.GetRequiredService<ITwoLevelCache>()));
+    new MeteredSkillService(
+        new CachedSkillService(sp.GetRequiredService<SkillService>(), sp.GetRequiredService<ITwoLevelCache>()),
+        sp.GetRequiredService<CatalogMetrics>()));
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<ICategoryService>(sp =>
     new CachedCategoryService(sp.GetRequiredService<CategoryService>(), sp.GetRequiredService<ITwoLevelCache>()));
