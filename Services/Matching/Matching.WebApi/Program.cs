@@ -1,7 +1,10 @@
 using Platform.Caching;
+using Platform.Messaging;
+using Platform.Messaging.Events;
 using System.Reflection;
 using Matching.Application;
 using Matching.Infrastructure;
+using Matching.Infrastructure.Messaging;
 using Matching.WebApi.Grpc;
 using Matching.WebApi.HealthChecks;
 using Matching.WebApi.Metrics;
@@ -33,6 +36,12 @@ builder.Services.AddScoped(typeof(MediatR.IPipelineBehavior<,>), typeof(MetricsB
 builder.Services
     .AddApplication(builder.Configuration)         // MediatR, behaviors, валідатори
     .AddInfrastructure(builder.Configuration);     // MongoDB, репозиторії, індекси, сідінг
+
+// Брокер повідомлень (Лаб. 08): споживач SkillChanged оновлює skillName у userSkillIndex і skillStats. Рядок підключення
+// "messaging" передає Aspire; без нього споживач не запускається й сервіс працює як раніше.
+builder.AddEventConsumer(
+    MessagingTopology.Queues.MatchingCatalogSync, MessagingTopology.RoutingKeys.AllSkillEvents,
+    routes => routes.Handle<SkillChangedEvent, SkillChangedHandler>());
 
 builder.Services.AddAutoMapper(cfg =>
 {
