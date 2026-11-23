@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.OpenApi.Models;
 using Platform.Caching;
 using Platform.ServiceDefaults.Correlation;
@@ -25,6 +26,13 @@ builder.AddServiceDefaults();
 
 // gRPC-сервер (Лаб. 06): AddGrpc + LoggingInterceptor і окремий HTTP/2-endpoint, порт якого дає AppHost (GRPC_PORT).
 builder.AddGrpcServerDefaults();
+
+// Health checks (Лаб. 07): SQL Server — Unhealthy (без бази сервіс не працює), теги "ready" збирає /health/ready;
+// gRPC Health Checking Protocol віддає той самий стан для Aggregator (порт gRPC).
+builder.Services.AddHealthChecks()
+    .AddSqlServer(connectionString, name: "userskills-db", failureStatus: HealthStatus.Unhealthy,
+        tags: ["database", "sql", "ready"], timeout: TimeSpan.FromSeconds(5));
+builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")));
 
 // Кешування (Лаб. 06): L1 IMemoryCache + L2 Redis зі спільної бібліотеки Platform.Caching (ресурс "redis" в AppHost).
 builder.AddTwoLevelCache("UserSkills");
@@ -102,7 +110,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
-app.MapGrpcService<UserSkillsGrpcService>();    // gRPC (HTTP/2) для Aggregator; REST лишається для зовнішніх клієнтів
+app.MapGrpcService<UserSkillsGrpcService>();
+app.MapGrpcHealthChecksService();               // grpc.health.v1.Health/Check — стан сервісу для Aggregator    // gRPC (HTTP/2) для Aggregator; REST лишається для зовнішніх клієнтів
 app.MapDefaultEndpoints();
 app.MapCacheHealth();                           // GET /health/cache: hits/misses/hitRatio за рівнями
 
