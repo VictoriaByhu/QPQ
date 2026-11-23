@@ -96,7 +96,8 @@ public static class Extensions
                 .AddMeter("Catalog.Api", "UserSkills.Api", "Matching.Api", "Platform.Aggregator")   // власні бізнес-метрики сервісів (Лаб. 07)
                 .AddMeter("Polly")                                          // resilience.polly.strategy.events, attempt.duration, pipeline.duration
                 .AddMeter("Grpc.AspNetCore.Server", "Grpc.Net.Client")   // вбудовані метрики gRPC (виклики, тривалість)
-                .AddMeter("Catalog.Cache", "UserSkills.Cache", "Matching.Cache", "Aggregator.Cache"))          // власні метрики кешу: hits/misses, розмір, інвалідації
+                .AddMeter("Catalog.Cache", "UserSkills.Cache", "Matching.Cache", "Aggregator.Cache")           // власні метрики кешу: hits/misses, розмір, інвалідації
+                .AddMeter("Platform.Messaging"))                                                                // Лаб. 08: опубліковані/оброблені події, глибина DLQ
             .WithTracing(t =>
             {
                 // 100 % у Development, налаштований відсоток у Production (Telemetry:SamplingRatio).
@@ -104,6 +105,7 @@ public static class Extensions
                 t.SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(ratio)));
 
                 t.AddSource(builder.Environment.ApplicationName)                // власні spans (Activity API)
+                    .AddSource("Platform.Messaging")                               // Лаб. 08: publish/process spans подій (контекст іде через брокер)
                     .AddSource("MongoDB.Driver.Core.Extensions.DiagnosticSources") // MongoDB
                     .AddAspNetCoreInstrumentation(o => o.Filter = ctx =>
                         !ctx.Request.Path.StartsWithSegments(HealthEndpointPath) &&

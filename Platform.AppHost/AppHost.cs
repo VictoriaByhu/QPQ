@@ -62,24 +62,36 @@ IResourceBuilder<IResourceWithConnectionString> matchingDb = IsExternal("Matchin
 // сервісам як ConnectionStrings:redis — в appsettings адресу Redis прописувати не потрібно.
 var redis = builder.AddRedis("redis").WithDataVolume();
 
+// ── RabbitMQ (Лаб. 08): брокер повідомлень для асинхронних подій між сервісами ───────────────
+// WithDataVolume — черги й persistent-повідомлення переживають перезапуск; WithManagementPlugin — веб-інтерфейс
+// керування (порт 15672: exchanges, черги, bindings, DLQ). Облікові дані генерує Aspire, а рядок підключення
+// передається сервісам як ConnectionStrings:messaging (builder.AddRabbitMQClient("messaging")).
+// Catalog публікує події, UserSkills і Matching їх споживають.
+var rabbit = builder.AddRabbitMQ("messaging")
+    .WithDataVolume()
+    .WithManagementPlugin(port: 15672);
+
 // ── Мікросервіси з Лаб. 02–04: WithReference(БД) — порти й рядки підключення призначає Aspire ──
 // Лаб. 06: кожен сервіс має ще й окремий gRPC-endpoint "grpc" (лише HTTP/2). Без TLS HTTP/2 не узгоджується
 // через ALPN, тому REST (HTTP/1.1) і gRPC (h2c) слухають різні порти; порт gRPC сервіс бере зі змінної GRPC_PORT.
 var userSkills = builder.AddProject<Projects.UserSkills_Api>("userskills-api")
     .WithReference(userSkillsDb).WaitFor(userSkillsDb)
     .WithReference(redis).WaitFor(redis)
+    .WithReference(rabbit).WaitFor(rabbit)                                // споживає SkillChanged (копія довідника Skills)
     .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
     .WithHttpHealthCheck("/health");
 
 var catalog = builder.AddProject<Projects.Catalog_Api>("catalog-api")
     .WithReference(catalogDb).WaitFor(catalogDb)
     .WithReference(redis).WaitFor(redis)
+    .WithReference(rabbit).WaitFor(rabbit)                                // публікує SkillChanged
     .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
     .WithHttpHealthCheck("/health");
 
 var matching = builder.AddProject<Projects.Matching_WebApi>("matching-api")
     .WithReference(matchingDb).WaitFor(matchingDb)
     .WithReference(redis).WaitFor(redis)
+    .WithReference(rabbit).WaitFor(rabbit)                                // споживає SkillChanged (skillName у документах)
     .WithEnvironment("Database__Seed", IsExternal("MatchingDb") ? "false" : "true")   // демо-дані лише для локальної бази
     .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
     .WithHttpHealthCheck("/health");
