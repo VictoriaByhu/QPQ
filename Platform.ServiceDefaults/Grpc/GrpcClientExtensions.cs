@@ -31,7 +31,7 @@ public static class GrpcClientExtensions
             .AddPlatformResilience(profile, disableRetryForUnsafeMethods: false);
     }
 
-    internal static ServiceConfig CreateServiceConfig(GrpcRetrySettings retry)
+    public static ServiceConfig CreateServiceConfig(GrpcRetrySettings retry)
     {
         var policy = new RetryPolicy
         {
