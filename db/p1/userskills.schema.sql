@@ -19,6 +19,21 @@ CREATE TABLE dbo.Skills (
 );
 GO
 
+-- Лаб. 08: час події Catalog, яку востаннє застосовано до копії. Подія, що прийшла пізніше за новішу зміну
+-- (out-of-order), не перезаписує свіжіші дані. Той самий скрипт виконує UserSkills.Api при старті (MessagingSchema).
+IF COL_LENGTH(N'dbo.Skills', N'SourceUpdatedAt') IS NULL
+    ALTER TABLE dbo.Skills ADD SourceUpdatedAt DATETIME2 NULL;
+GO
+
+-- Лаб. 08: оброблені події (ідемпотентність). EventId записується в одній транзакції зі зміною копії,
+-- порушення PRIMARY KEY (помилка 2627) означає «цю подію вже оброблено».
+IF OBJECT_ID(N'dbo.ProcessedEvents', N'U') IS NULL
+CREATE TABLE dbo.ProcessedEvents (
+    EventId     UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ProcessedEvents PRIMARY KEY,
+    ProcessedAt DATETIME2        NOT NULL CONSTRAINT DF_ProcessedEvents_ProcessedAt DEFAULT SYSUTCDATETIME()
+);
+GO
+
 -- Довідник мов, якими користувач може проводити навчання (власник: UserSkills).
 IF OBJECT_ID(N'dbo.Languages', N'U') IS NULL
 CREATE TABLE dbo.Languages (
