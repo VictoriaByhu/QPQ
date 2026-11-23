@@ -1,5 +1,8 @@
+#pragma warning disable EXTEXP0001   // RemoveAllResilienceHandlers для клієнта health check
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Platform.ApiGateway;
 using Platform.ServiceDefaults.Correlation;
 using Serilog;
 using Yarp.ReverseProxy.Forwarder;
@@ -24,13 +27,22 @@ builder.Services.AddReverseProxy()
     }));
 
 // Власні метрики Gateway: запити, помилки, тривалість (запити за секунду / середній час / частка помилок).
-var meter = new Meter("Platform.ApiGateway");
+// Meter створюється через IMeterFactory з DI (після Build), а тут лише підписується OpenTelemetry.
+const string MeterName = "Platform.ApiGateway";
+builder.Services.AddOpenTelemetry().WithMetrics(m => m.AddMeter(MeterName));
+
+// Лаб. 07: готовність Gateway враховує Aggregator (його /health/ready). Збій -> Degraded: прямі маршрути до
+// сервісів працюють і без Aggregator. Клієнт без resilience-обробника — перевірка має показувати реальний стан.
+builder.Services.AddHttpClient(AggregatorHealthCheck.ClientName, c => c.BaseAddress = new Uri("http://aggregator"))
+    .RemoveAllResilienceHandlers();
+builder.Services.AddHealthChecks().AddCheck<AggregatorHealthCheck>("aggregator", HealthStatus.Degraded, ["http", "downstream", "ready"]);
+
+var app = builder.Build();
+
+var meter = app.Services.GetRequiredService<IMeterFactory>().Create(MeterName);
 var requests = meter.CreateCounter<long>("gateway.requests", description: "Кількість запитів через Gateway");
 var errors = meter.CreateCounter<long>("gateway.errors", description: "Запити зі статусом 5xx або помилкою проксування");
 var duration = meter.CreateHistogram<double>("gateway.request.duration", "ms", "Тривалість проксування");
-builder.Services.AddOpenTelemetry().WithMetrics(m => m.AddMeter(meter.Name));
-
-var app = builder.Build();
 
 // CorrelationId генерується тут першим (до YARP): якщо клієнт надіслав X-Correlation-Id — зберігається.
 app.UseMiddleware<CorrelationIdMiddleware>();
