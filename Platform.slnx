@@ -5,6 +5,7 @@
     <Project Path="Platform.Caching/Platform.Caching.csproj" />
     <Project Path="Platform.Metrics/Platform.Metrics.csproj" />
     <Project Path="Platform.ServiceDefaults/Platform.ServiceDefaults.csproj" />
+    <Project Path="Platform.Tests/Platform.Tests.csproj" />
   </Folder>
   <Folder Name="/Services/" />
   <Folder Name="/Services/UserSkills/">
