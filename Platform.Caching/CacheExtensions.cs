@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace Platform.Caching;
@@ -22,15 +23,38 @@ public static class CacheExtensions
             o.SizeLimit = sizeLimit;                // у «одиницях» Size записів
             o.TrackStatistics = true;               // для метрик розміру L1 і health check
         });
-        if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("redis")))
-            builder.AddRedisDistributedCache("redis");
-        else
-            builder.Services.AddDistributedMemoryCache();
+        builder.AddRedisCache();
 
         builder.Services.AddSingleton(new CacheOptions(service));
         builder.Services.AddSingleton<CacheMetrics>();
         builder.Services.AddSingleton<ITwoLevelCache, TwoLevelCache>();
-        builder.Services.AddHealthChecks().AddCheck<CacheHealthCheck>("cache");   // статистика кешу
+        builder.Services.AddHealthChecks().AddCheck<CacheHealthCheck>("cache", tags: ["cache", "ready"]);   // статистика кешу
+        return builder;
+    }
+
+    /// <summary>
+    /// Підключає розподілений кеш Redis (ресурс "redis" з AppHost) і його health check. Кеш — необов'язкова залежність:
+    /// недоступний Redis не ламає сервіс (читання йдуть з бази даних), тому перевірка має статус збою Degraded, а не Unhealthy,
+    /// і /health/ready повертає HTTP 200 із позначкою Degraded. Вбудований health check Aspire-інтеграції вимкнено,
+    /// бо він завжди Unhealthy; замість нього — AddRedis (команда PING, таймаут 3 с) з потрібним статусом.
+    /// Без рядка підключення (запуск поза Aspire, тести) L2 замінює IDistributedCache у пам'яті.
+    /// </summary>
+    public static IHostApplicationBuilder AddRedisCache(this IHostApplicationBuilder builder)
+    {
+        var connectionString = builder.Configuration.GetConnectionString("redis");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            builder.Services.AddDistributedMemoryCache();
+            return builder;
+        }
+
+        builder.AddRedisDistributedCache("redis", settings => settings.DisableHealthChecks = true);
+        builder.Services.AddHealthChecks().AddRedis(
+            connectionString,
+            name: "redis-cache",
+            failureStatus: HealthStatus.Degraded,                  // кеш необов'язковий (graceful degradation)
+            tags: ["cache", "redis", "ready"],
+            timeout: TimeSpan.FromSeconds(3));
         return builder;
     }
 
