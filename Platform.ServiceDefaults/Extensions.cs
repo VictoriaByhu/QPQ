@@ -93,6 +93,7 @@ public static class Extensions
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation()
+                .AddMeter("Catalog.Api", "UserSkills.Api", "Matching.Api", "Platform.Aggregator")   // власні бізнес-метрики сервісів (Лаб. 07)
                 .AddMeter("Polly")                                          // resilience.polly.strategy.events, attempt.duration, pipeline.duration
                 .AddMeter("Grpc.AspNetCore.Server", "Grpc.Net.Client")   // вбудовані метрики gRPC (виклики, тривалість)
                 .AddMeter("Catalog.Cache", "UserSkills.Cache", "Matching.Cache", "Aggregator.Cache"))          // власні метрики кешу: hits/misses, розмір, інвалідації
