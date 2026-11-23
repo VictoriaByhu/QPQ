@@ -2,6 +2,8 @@ using System.Reflection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.OpenApi.Models;
 using Platform.Caching;
+using Platform.Messaging;
+using Platform.Messaging.Events;
 using Platform.ServiceDefaults.Correlation;
 using Platform.ServiceDefaults.Grpc;
 using Serilog;
@@ -11,6 +13,7 @@ using UserSkills.Api.Middleware;
 using UserSkills.Api.Services;
 using UserSkills.Bll.Caching;
 using UserSkills.Bll.Mapping;
+using UserSkills.Bll.Messaging;
 using UserSkills.Api.Metrics;
 using UserSkills.Bll.Services;
 using UserSkills.Dal;
@@ -49,6 +52,14 @@ builder.Services.AddScoped<IUserSkillService>(sp =>
 builder.Services.AddScoped<ReferenceDataService>();
 builder.Services.AddScoped<IReferenceDataService>(sp =>
     new CachedReferenceDataService(sp.GetRequiredService<ReferenceDataService>(), sp.GetRequiredService<ITwoLevelCache>()));
+
+// Брокер повідомлень (Лаб. 08): споживач SkillChanged оновлює локальну копію довідника Skills. Рядок підключення
+// "messaging" передає Aspire; без нього споживач не запускається й сервіс працює як раніше.
+if (builder.Configuration.IsBrokerConfigured())
+    builder.Services.AddHostedService<MessagingSchemaInitializer>();   // спершу схема (ProcessedEvents), потім споживач
+builder.AddEventConsumer(
+    MessagingTopology.Queues.UserSkillsCatalogSync, MessagingTopology.RoutingKeys.AllSkillEvents,
+    routes => routes.Handle<SkillChangedEvent, SkillChangedHandler>());
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
