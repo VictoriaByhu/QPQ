@@ -4,10 +4,10 @@ using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Platform.Caching;
-using Platform.Messaging.Consuming;
-using Platform.Messaging.Events;
+using Platform.EventBus.Consuming;
+using Platform.EventBus.Events;
 
-namespace Matching.Infrastructure.Messaging;
+namespace Matching.WebApi.IntegrationEvents;
 
 /// <summary>
 /// Оновлює назву навички в копіях Matching (політика дублювання з Лаб. 01): userSkillIndex.skillName і

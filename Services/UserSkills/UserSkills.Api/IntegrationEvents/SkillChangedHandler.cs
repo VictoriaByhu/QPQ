@@ -1,10 +1,10 @@
 using Microsoft.Extensions.Logging;
 using Platform.Caching;
-using Platform.Messaging.Consuming;
-using Platform.Messaging.Events;
+using Platform.EventBus.Consuming;
+using Platform.EventBus.Events;
 using UserSkills.Dal.Interfaces;
 
-namespace UserSkills.Bll.Messaging;
+namespace UserSkills.Api.IntegrationEvents;
 
 /// <summary>
 /// Оновлює локальну копію довідника Skills за подією Catalog (політика дублювання з Лаб. 01).

@@ -1,10 +1,10 @@
 using Platform.Caching;
-using Platform.Messaging;
-using Platform.Messaging.Events;
+using Platform.EventBus;
+using Platform.EventBus.Events;
 using System.Reflection;
 using Matching.Application;
 using Matching.Infrastructure;
-using Matching.Infrastructure.Messaging;
+using Matching.WebApi.IntegrationEvents;
 using Matching.WebApi.Grpc;
 using Matching.WebApi.HealthChecks;
 using Matching.WebApi.Metrics;
