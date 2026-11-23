@@ -37,16 +37,10 @@ public static class Extensions
 
         builder.Services.ConfigureHttpClientDefaults(http =>
         {
-            // retry, timeout, circuit breaker (детально — Лаб. 07). Короткі таймаути, щоб недоступний сервіс
-            // швидко перетворювався на попередження Aggregator, а не на довге очікування клієнта.
-            http.AddStandardResilienceHandler(o =>
-            {
-                o.Retry.MaxRetryAttempts = 1;
-                o.Retry.Delay = TimeSpan.FromMilliseconds(200);
-                o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(2);
-                o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(5);
-                o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);   // не менше 2 × AttemptTimeout
-            });
+            // Standard Resilience Handler (rate limiter, загальний таймаут, retry, circuit breaker, таймаут спроби) зі стандартними
+            // значеннями Microsoft — для всіх клієнтів без власного профілю. Критичність конкретного клієнта задає
+            // AddPlatformResilience (спершу видаляє цей обробник, щоб обробники не нашаровувалися).
+            http.AddStandardResilienceHandler();
             http.AddServiceDiscovery();                        // http://orders-api -> реальна адреса від Aspire
             http.AddHttpMessageHandler<CorrelationIdHandler>(); // CorrelationId у вихідних запитах
         });
@@ -68,7 +62,7 @@ public static class Extensions
                 .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
                 .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
-                .MinimumLevel.Override("Polly", LogEventLevel.Warning)   // службові події resilience — лише попередження
+                .MinimumLevel.Override("Polly", LogEventLevel.Information)   // події resilience: повтори, розмикання та повернення ланцюга
                 // Дрібні налаштування конкретного сервісу (наприклад, SQL-команди EF Core) можуть
                 // перевизначити рівні в секції Serilog його appsettings — вони читаються останніми.
                 .ReadFrom.Configuration(builder.Configuration)
@@ -98,6 +92,7 @@ public static class Extensions
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation()
+                .AddMeter("Polly")                                          // resilience.polly.strategy.events, attempt.duration, pipeline.duration
                 .AddMeter("Grpc.AspNetCore.Server", "Grpc.Net.Client")   // вбудовані метрики gRPC (виклики, тривалість)
                 .AddMeter("Catalog.Cache", "UserSkills.Cache", "Matching.Cache", "Aggregator.Cache"))          // власні метрики кешу: hits/misses, розмір, інвалідації
             .WithTracing(t =>
