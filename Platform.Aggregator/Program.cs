@@ -1,9 +1,12 @@
 using System.Text.Json.Serialization;
 using Catalog.GrpcContracts;
+using Grpc.Core;
 using Matching.GrpcContracts;
 using Platform.Aggregator.Services;
 using UserSkills.GrpcContracts;
 using Platform.ServiceDefaults.Correlation;
+using Platform.ServiceDefaults.Grpc;
+using Platform.ServiceDefaults.Resilience;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,11 +17,23 @@ builder.Services.AddOpenTelemetry().WithTracing(t => t.AddSource("Platform.Aggre
 
 // Типізовані gRPC-клієнти (Лаб. 06). Адреса — логічне ім'я сервісу, реальну адресу підставляє service discovery;
 // "_grpc." вибирає іменований endpoint "grpc" (HTTP/2) з AppHost, а не звичайний REST-endpoint.
-// Клієнти створює та сама фабрика HttpClient, тому ServiceDefaults (service discovery, resilience, CorrelationId
-// у метаданих виклику) діють і для gRPC; канал повторно використовує одне HTTP/2-з'єднання.
-builder.Services.AddGrpcClient<CatalogService.CatalogServiceClient>(o => o.Address = new Uri("http://_grpc.catalog-api"));
-builder.Services.AddGrpcClient<UserSkillsService.UserSkillsServiceClient>(o => o.Address = new Uri("http://_grpc.userskills-api"));
-builder.Services.AddGrpcClient<MatchingService.MatchingServiceClient>(o => o.Address = new Uri("http://_grpc.matching-api"));
+// Клієнти створює та сама фабрика HttpClient, тому ServiceDefaults (service discovery, CorrelationId у метаданих) діють і для gRPC.
+// Лаб. 07: політики resilience підібрані за критичністю сервісу (профілі — Platform.ServiceDefaults/Resilience):
+//   • catalog-api — критичний: без довідника картку навички не зібрати -> більше повторів, чутливіший circuit breaker;
+//   • userskills-api — некритичний: без нього відповідь часткова -> менше повторів, коротші таймаути, вища толерантність;
+//   • matching-api — «за можливості» (лише статистика) -> один повтор і найкоротші таймаути.
+// Обґрунтування кожного значення — у README (розділ «Лаб. 07»). AddResilientGrpcClient спершу прибирає стандартний
+// обробник з ServiceDefaults (щоб не нашаровувався), додає власний і вмикає retry каналу за gRPC-статусами.
+builder.Services.AddResilientGrpcClient<CatalogService.CatalogServiceClient>(
+    new Uri("http://_grpc.catalog-api"), ResilienceProfile.Critical,
+    new GrpcRetrySettings(3, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(2),
+        StatusCode.Unavailable, StatusCode.ResourceExhausted));
+builder.Services.AddResilientGrpcClient<UserSkillsService.UserSkillsServiceClient>(
+    new Uri("http://_grpc.userskills-api"), ResilienceProfile.NonCritical,
+    new GrpcRetrySettings(2, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1), StatusCode.Unavailable));
+builder.Services.AddResilientGrpcClient<MatchingService.MatchingServiceClient>(
+    new Uri("http://_grpc.matching-api"), ResilienceProfile.BestEffort,
+    new GrpcRetrySettings(2, TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(500), StatusCode.Unavailable));
 
 // Redis (ресурс "redis" з AppHost) — кеш зібраних відповідей. Без нього (запуск поза Aspire) — кеш у пам'яті процесу.
 if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("redis")))
