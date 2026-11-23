@@ -31,6 +31,7 @@ public sealed class SkillAggregationService(
     UserSkillsService.UserSkillsServiceClient userSkills,
     MatchingService.MatchingServiceClient matching,
     AggregateCache cache,
+    AggregatorMetrics metrics,
     ILogger<SkillAggregationService> logger) : ISkillAggregationService
 {
     private static readonly ActivitySource Source = new("Platform.Aggregator");
@@ -42,7 +43,21 @@ public sealed class SkillAggregationService(
     private static readonly TimeSpan UserSkillsDeadline = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MatchingDeadline = TimeSpan.FromSeconds(3);
 
-    public async Task<FullSkillDto?> GetFullSkillAsync(int skillId, CancellationToken ct, bool refresh = false)
+    public Task<FullSkillDto?> GetFullSkillAsync(int skillId, CancellationToken ct, bool refresh = false) =>
+        metrics.MeasureAsync("get_full_skill", async () =>
+        {
+            try
+            {
+                return await GetFullSkillCoreAsync(skillId, ct, refresh);
+            }
+            catch (UpstreamUnavailableException)
+            {
+                metrics.SkillRequest("unavailable", cacheHit: false);
+                throw;
+            }
+        });
+
+    private async Task<FullSkillDto?> GetFullSkillCoreAsync(int skillId, CancellationToken ct, bool refresh)
     {
         using var activity = Source.StartActivity("GetFullSkill");
         activity?.SetTag("skill.id", skillId);
@@ -53,6 +68,7 @@ public sealed class SkillAggregationService(
         if (cached is not null)
         {
             activity?.SetTag("cache.hit", true);
+            metrics.SkillRequest("full", cacheHit: true);
             return cached;
         }
         activity?.SetTag("cache.hit", false);
@@ -96,7 +112,11 @@ public sealed class SkillAggregationService(
         await Task.WhenAll(skillTask, userSkillsTask, statsTask);        // паралельно, без .Result / WaitAll
 
         var skill = await skillTask;
-        if (skill is null) return null;
+        if (skill is null)
+        {
+            metrics.SkillRequest("not_found", cacheHit: false);
+            return null;
+        }
 
         // Узгодженість: записи користувачів і статистика мають належати саме цій навичці.
         var records = (await userSkillsTask ?? []).Where(u => u.SkillId == skillId).ToList();
@@ -108,6 +128,7 @@ public sealed class SkillAggregationService(
         }
 
         var result = new FullSkillDto(skill, records, stats, warnings);
+        metrics.SkillRequest(warnings.Count == 0 ? "full" : "partial", cacheHit: false);
 
         // Часткову відповідь не кешуємо: інакше «неповна» картка прожила б увесь TTL після відновлення сервісу.
         if (warnings.Count == 0)
@@ -144,6 +165,7 @@ public sealed class SkillAggregationService(
         catch (Exception ex) when (IsUnavailable(ex))
         {
             logger.LogWarning(ex, "{Service} is unavailable", service);
+            metrics.DownstreamFailed(service);
             lock (warnings) warnings.Add($"{service} is unavailable");
             return default;
         }
