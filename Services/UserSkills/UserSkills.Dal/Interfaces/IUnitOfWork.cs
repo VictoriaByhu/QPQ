@@ -8,6 +8,7 @@ namespace UserSkills.Dal.Interfaces;
 public interface IUnitOfWork : IAsyncDisposable
 {
     ISkillRepository Skills { get; }
+    IProcessedEventRepository ProcessedEvents { get; }              // Лаб. 08: ідемпотентність споживача подій
     ILanguageRepository Languages { get; }
     IUserSkillRepository UserSkills { get; }
     IUserSkillStatusHistoryRepository StatusHistory { get; }

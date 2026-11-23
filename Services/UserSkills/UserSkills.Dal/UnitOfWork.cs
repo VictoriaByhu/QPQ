@@ -21,12 +21,14 @@ public sealed class UnitOfWork : IUnitOfWork
 
         // Усі репозиторії отримують ОДНЕ з'єднання і доступ до ПОТОЧНОЇ транзакції.
         Skills = new SkillRepository(_connection, () => _transaction);
+        ProcessedEvents = new ProcessedEventRepository(_connection, () => _transaction);
         Languages = new LanguageRepository(_connection, () => _transaction);
         UserSkills = new UserSkillRepository(_connection, () => _transaction);
         StatusHistory = new UserSkillStatusHistoryRepository(_connection, () => _transaction);
     }
 
     public ISkillRepository Skills { get; }
+    public IProcessedEventRepository ProcessedEvents { get; }
     public ILanguageRepository Languages { get; }
     public IUserSkillRepository UserSkills { get; }
     public IUserSkillStatusHistoryRepository StatusHistory { get; }

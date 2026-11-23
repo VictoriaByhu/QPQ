@@ -14,6 +14,20 @@ public interface IGenericRepository<T> where T : class
 /// <summary>Локальна копія довідника навичок (читання). Оновлюється подіями Catalog.</summary>
 public interface ISkillRepository : IGenericRepository<Skill>
 {
+    /// <summary>
+    /// Застосовує подію SkillChanged до копії (Лаб. 08): створює рядок, якщо його немає, інакше оновлює назву
+    /// й позначку видалення. Подія, старіша за вже застосовану (out-of-order), нічого не змінює:
+    /// тоді повертається false.
+    /// </summary>
+    Task<bool> ApplyCatalogChangeAsync(
+        int id, string name, bool isDeleted, DateTime changedAt, CancellationToken ct = default);
+}
+
+/// <summary>Журнал оброблених подій для ідемпотентності споживача (Лаб. 08).</summary>
+public interface IProcessedEventRepository
+{
+    /// <summary>Записує EventId; false — такий EventId уже є (повторна доставка).</summary>
+    Task<bool> TryAddAsync(Guid eventId, CancellationToken ct = default);
 }
 
 /// <summary>
