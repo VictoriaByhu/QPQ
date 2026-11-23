@@ -7,6 +7,7 @@ using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Platform.ServiceDefaults.Correlation;
+using Platform.ServiceDefaults.Health;
 using Serilog;
 using Serilog.Events;
 using Serilog.Enrichers.Span;
@@ -119,17 +120,36 @@ public static class Extensions
 
     public static TBuilder AddDefaultHealthChecks<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
+        // Теги визначають, до якого endpoint потрапляє перевірка: live — лише сам процес (без залежностей),
+        // ready — залежності, потрібні для обслуговування трафіку (бази, Redis, downstream-сервіси), startup — завершення запуску.
         builder.Services.AddHealthChecks()
-            .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
+            .AddCheck("self", () => HealthCheckResult.Healthy("Process is running"), ["live"])
+            .AddCheck<StartupHealthCheck>("startup", tags: ["startup"]);
 
         return builder;
     }
 
-    /// <summary>Службові endpoints /health (усі перевірки) та /alive (лише liveness).</summary>
+    /// <summary>
+    /// Службові endpoints: /health (усі перевірки — для Aspire Dashboard), /alive (liveness, сумісність із шаблоном),
+    /// /health/live (процес живий; збій -> оркестратор перезапускає), /health/ready (залежності доступні; збій -> тимчасово
+    /// виключається з балансування, JSON із деталями кожної перевірки) і /health/startup (запуск завершено).
+    /// Degraded повертає HTTP 200 (сервіс працює, але в обмеженому режимі), Unhealthy — 503.
+    /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
         app.MapHealthChecks(HealthEndpointPath);
         app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") });
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") });
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions
+        {
+            Predicate = r => r.Tags.Contains("ready"),
+            ResponseWriter = HealthResponseWriter.WriteJsonAsync
+        });
+        app.MapHealthChecks("/health/startup", new HealthCheckOptions
+        {
+            Predicate = r => r.Tags.Contains("startup"),
+            ResponseWriter = HealthResponseWriter.WriteJsonAsync
+        });
         return app;
     }
 }
