@@ -11,6 +11,7 @@ using Catalog.Dal;
 using Catalog.Dal.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using Platform.ServiceDefaults.Correlation;
@@ -30,6 +31,13 @@ builder.AddServiceDefaults();
 
 // gRPC-сервер (Лаб. 06): AddGrpc + LoggingInterceptor і окремий HTTP/2-endpoint, порт якого дає AppHost (GRPC_PORT).
 builder.AddGrpcServerDefaults();
+
+// Health checks (Лаб. 07): база — Unhealthy (без неї сервіс не працює), теги "ready" збирає /health/ready;
+// gRPC Health Checking Protocol віддає той самий стан для Aggregator (порт gRPC), короткий таймаут — швидке виявлення збою.
+builder.Services.AddHealthChecks()
+    .AddSqlServer(connectionString, name: "catalog-db", failureStatus: HealthStatus.Unhealthy,
+        tags: ["database", "sql", "ready"], timeout: TimeSpan.FromSeconds(5));
+builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")));
 
 // DAL: DbContext і Unit of Work (один контекст на HTTP-запит).
 builder.Services.AddDbContext<CatalogDbContext>(o => o.UseSqlServer(connectionString));
@@ -109,7 +117,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
-app.MapGrpcService<CatalogGrpcService>();       // gRPC (HTTP/2) для Aggregator; REST лишається для зовнішніх клієнтів
+app.MapGrpcService<CatalogGrpcService>();
+app.MapGrpcHealthChecksService();               // grpc.health.v1.Health/Check — стан сервісу для Aggregator       // gRPC (HTTP/2) для Aggregator; REST лишається для зовнішніх клієнтів
 app.MapDefaultEndpoints();
 app.MapCacheHealth();                           // GET /health/cache: hits/misses/hitRatio за рівнями
 
