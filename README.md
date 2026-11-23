@@ -869,9 +869,9 @@ Gateway ──► Aggregator ──gRPC──► catalog-api      [Critical]    
 | gRPC-клієнт з двома рівнями повторів (`AddResilientGrpcClient`) | `Platform.ServiceDefaults/Grpc/GrpcClientExtensions.cs`, реєстрація в `Platform.Aggregator/Program.cs` |
 | Стандартний обробник для всіх клієнтів, Meter `Polly`, підписка на meters сервісів | `Platform.ServiceDefaults/Extensions.cs` |
 | Основа бізнес-метрик (`IMeterFactory`, гістограма, gauge) | `Platform.Metrics/ServiceMetrics.cs` |
-| Метрики сервісів | `Catalog.Bll/Metrics/*`, `UserSkills.Bll/Metrics/*`, `Matching.Application/Metrics/*` + `Common/Behaviors/MetricsBehavior.cs`, `Platform.Aggregator/Services/AggregatorMetrics.cs` |
+| Метрики сервісів | `Catalog.Api/Metrics/*`, `UserSkills.Api/Metrics/*`, `Matching.WebApi/Metrics/*` (включно з `MetricsBehavior`), `Platform.Aggregator/Services/AggregatorMetrics.cs` |
 | Endpoints `/health/live`, `/health/ready`, `/health/startup`, JSON-writer, startup check | `Platform.ServiceDefaults/Extensions.cs`, `Platform.ServiceDefaults/Health/*` |
-| Health checks баз і gRPC Health | `Program.cs` кожного сервісу; `Platform.Aggregator/HealthChecks/*`; `Platform.ApiGateway/AggregatorHealthCheck.cs` |
+| Health checks баз і gRPC Health | `<Сервіс>.Api/HealthChecks/*` (`Matching.WebApi/HealthChecks/*`); `Platform.Aggregator/HealthChecks/*`; `Platform.ApiGateway/AggregatorHealthCheck.cs` |
 | Redis (Degraded) і graceful degradation кешу | `Platform.Caching/CacheExtensions.cs` (`AddRedisCache`), `TwoLevelCache.cs`, `AggregateCache.cs` |
 | Тести | `Platform.Tests` (resilience, метрики, health), `*Tests/Metered*`, `MetricsBehaviorTests` |
 
