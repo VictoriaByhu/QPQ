@@ -4,7 +4,7 @@
 
 ## Швидкий запуск платформи
 
-Усю платформу (Catalog, UserSkills, Matching, Aggregator, Gateway і Redis) піднімає одна команда. Без налаштувань AppHost сам створює локальні контейнери SQL Server, MongoDB і Redis; віддалені бази підключаються через User Secrets (див. розділ Лаб. 05).
+Усю платформу (Catalog, UserSkills, Matching, Aggregator, Gateway, Redis і RabbitMQ) піднімає одна команда. Без налаштувань AppHost сам створює локальні контейнери SQL Server, MongoDB, Redis і RabbitMQ; віддалені бази підключаються через User Secrets (див. розділ Лаб. 05).
 
 ```bash
 export ASPIRE_CONTAINER_RUNTIME=podman     # лише якщо замість Docker використовується podman
@@ -16,6 +16,7 @@ dotnet run --project Platform.AppHost --launch-profile http
 | **Gateway** (єдина точка входу, YARP) | **http://localhost:5000** |
 | Aspire Dashboard (профіль `http`; логи, трейси, метрики) | http://localhost:15100 |
 | Swagger кожного сервісу | Dashboard → ресурс → Endpoints → `/swagger` |
+| **RabbitMQ Management UI** (Лаб. 8; логін `guest`, пароль з Dashboard → `messaging` → Environment `RABBITMQ_DEFAULT_PASS`) | http://localhost:15672 |
 
 ### Приклади curl через Gateway
 
@@ -48,7 +49,14 @@ curl -i http://localhost:5000/api/aggregator/skills/1/full                 # 1-�
 curl -i http://localhost:5000/api/aggregator/skills/1/full                 # 2-й: з Redis, мілісекунди (Aggregate cache hit)
 curl -i "http://localhost:5000/api/aggregator/skills/1/full?refresh=true"  # обхід кешу Aggregator (кеші сервісів лишаються)
 curl -i http://localhost:5000/api/aggregator/skills/999999/full            # 404: NotFound з gRPC -> HTTP 404
+
+# Лаб. 8: після PUT /api/skills/1 (зміна name) нову назву за кілька мс бачать усі три сервіси
+curl http://localhost:5000/api/skills/1            # Catalog (джерело)
+curl http://localhost:5000/api/user-skills/by-skill/1   # UserSkills: локальна копія dbo.Skills
+curl http://localhost:5000/api/skill-stats/1       # Matching: skillName у skillStats і userSkillIndex
 ```
+
+Сценарії Лаб. 8 (подієва взаємодія через RabbitMQ) — у [розділі Лаб. 08](#лаб-08-асинхронна-подієва-архітектура-rabbitmq).
 
 **Сценарії Лаб. 6 (gRPC і кешування):**
 
@@ -952,3 +960,74 @@ Redis має статус збою **Degraded**, а не Unhealthy: кеш не�
 ### Тести
 
 `dotnet test Platform.slnx`: нові тести в `Platform.Tests` (повтори без нашарування, circuit breaker fail-fast, профілі за критичністю, gRPC retry, endpoints `/health/live|ready|startup`, gRPC health check, метрики) і в тестах сервісів (метрики-декоратори та `MetricsBehavior`).
+
+## Лаб. 08: асинхронна подієва архітектура (RabbitMQ)
+
+Каталог — власник назв навичок. Зміна навички в Catalog публікує подію `SkillChanged`; UserSkills і Matching підписані на неї й оновлюють власні копії даних без синхронних викликів до Catalog.
+
+```
+Catalog.Api ──publish──▶ [catalog-events] topic ──skill.*──▶ userskills.catalog-sync ──▶ UserSkills (dbo.Skills)
+                              │                  └─skill.*──▶ matching.catalog-sync   ──▶ Matching (userSkillIndex, skillStats)
+                              └ відхилені ─▶ [catalog-events.dlx] direct ─▶ <черга>.dlq
+```
+
+### Інфраструктура
+
+- AppHost: `AddRabbitMQ("messaging").WithDataVolume().WithManagementPlugin(port: 15672)`; кожен `WithReference(rabbit)` має парний `WaitFor(rabbit)`. Дані брокера лежать у томі й переживають перезапуск.
+- Спільна бібліотека `Platform.Messaging`: `RabbitMQ.Client 7.x` (async API) + `Aspire.RabbitMQ.Client` (`AddRabbitMQClient("messaging")`).
+- Якщо рядка підключення `messaging` немає (тести, запуск сервісу окремо), Catalog використовує `NoOpEventPublisher`, а споживачі не реєструються.
+
+### Топологія (оголошується в коді при старті)
+
+| Об'єкт | Тип | Параметри |
+|---|---|---|
+| `catalog-events` | exchange, topic | durable; routing keys `skill.created`, `skill.updated`, `skill.deleted` |
+| `userskills.catalog-sync`, `matching.catalog-sync` | черги | durable, binding `skill.*`, `x-dead-letter-exchange=catalog-events.dlx`, `x-dead-letter-routing-key=<ім'я черги>` |
+| `catalog-events.dlx` | exchange, direct | durable |
+| `<черга>.dlq` | черги | durable, binding за ім'ям основної черги (кожна DLQ отримує лише «свої» повідомлення) |
+
+### Подія
+
+`SkillChangedEvent(SkillId, Name, ChangeType, PreviousName?)` — незмінний record, успадковує `IntegrationEvent` (`EventId`, `OccurredAt`, `CorrelationId`, `SchemaVersion`). JSON: camelCase, enum рядком. Властивості повідомлення: `persistent`, `MessageId = EventId`, `Type`, заголовки `x-correlation-id`, `x-schema-version`, `traceparent`.
+
+### Publisher
+
+`SkillService` публікує **після** `SaveChanges` (Create/Update/Delete) через `IEventPublisher`; канал із publisher confirms, повідомлення персистентні. Помилка публікації логується й не ламає HTTP-відповідь. **Ризик:** якщо брокер недоступний, подія втрачається, хоча зміна в базі вже збережена (dual write). Рішення — Transactional Outbox (запис події в ту саму транзакцію + фоновий relay); у цій роботі не реалізовано (необов'язкова частина).
+
+### Consumers
+
+`RabbitMqConsumerService` (`BackgroundService`): `prefetch = 10`, ручний `ack` лише після успішної обробки, реконнект із повторами при старті.
+
+| Ситуація | Поведінка |
+|---|---|
+| Успіх / дублікат / застаріла подія | `ack` (метрика `outcome=applied/duplicate/stale`) |
+| Тимчасова помилка (БД недоступна) | повтор: повідомлення републікується в ту саму чергу з `x-retry-count` і затримкою 0,5 с · 2^спроба, оригінал `ack`; максимум 3 спроби |
+| Спроби вичерпано | `nack(requeue=false)` → DLX → `<черга>.dlq`, лог `Error` |
+| Постійна помилка (невалідний JSON, невідомий тип, некоректні дані) | одразу в DLQ без повторів |
+
+Повтори републікуються через default exchange у конкретну чергу, а не в `catalog-events`, щоб не дублювати повідомлення іншому сервісу.
+
+### Ідемпотентність і порядок
+
+- **UserSkills (SQL Server):** таблиця `dbo.ProcessedEvents` (PK `EventId`); вставка й зміна `dbo.Skills` в одній транзакції; порушення PK означає дублікат. `Skills.SourceUpdatedAt` не дозволяє застарілій події перезаписати новішу.
+- **Matching (MongoDB):** колекція `processedEvents`; операції `$set` ідемпотентні; `skillNameSync.updatedAt` відсікає застарілі події. Оновлюються `userSkillIndex.skillName` і `skillStats.skillName`; знімки `matches.offer.skillName` — історичні, їх не чіпаємо.
+- Після зміни інвалідується кеш (`ITwoLevelCache`: ключі довідника й група `by-skill` / `IndexEntries`, `SkillStats`).
+- Схема UserSkills (`ProcessedEvents`, `SourceUpdatedAt`) створюється автоматично при старті (`MessagingSchemaInitializer`) і також описана в `db/p1/userskills.schema.sql`.
+
+### Спостережуваність
+
+- **Trace:** W3C `traceparent` пишеться в заголовки повідомлення; consumer відновлює контекст. У Dashboard → Traces один trace: `Gateway → PUT /api/skills/{id} → catalog-events publish → userskills.catalog-sync process → SQL` і паралельно `matching.catalog-sync process → MongoDB`. Джерело спанів — `Platform.Messaging`.
+- **Логи:** структуровані, у scope — `CorrelationId`, `EventId`, `EventType`; помилки й DLQ — рівнів `Warning`/`Error`.
+- **Метрики** (`Platform.Messaging`): `messaging.events.published`, `messaging.events.consumed{outcome}`, `messaging.dlq.depth` (оновлюється кожні 15 с; при глибині > 0 — `Warning`).
+
+### Сценарії перевірки
+
+1. **Зміна навички:** `PUT /api/skills/1` зі зміненим `name` (Swagger Catalog) → `curl http://localhost:5000/api/user-skills/by-skill/1` і `/api/skill-stats/1` показують нову назву. Dashboard → Traces: один наскрізний trace. Management UI → Exchanges → `catalog-events` → Bindings.
+2. **Дублікат:** повторно опублікуйте те саме повідомлення (Management UI → Exchanges → `catalog-events` → Publish message, ті самі `message_id`/payload) — лог `Duplicate event ... skipped`, дані не змінюються.
+3. **Застаріла подія:** публікація з меншим `occurredAt`, ніж уже застосований — `outcome=stale`.
+4. **Помилка → DLQ:** опублікуйте невалідний JSON (`skill.updated`) — повідомлення одразу в `userskills.catalog-sync.dlq` і `matching.catalog-sync.dlq`; перегляд: Queues → `.dlq` → Get messages. Тимчасова помилка: зупиніть контейнер SQL Server і опублікуйте валідну подію — у логах `retry 1/3 … 3/3`, потім DLQ.
+5. **Обробка після перезапуску:** зупиніть `userskills-api`, змініть навичку в Catalog — повідомлення чекає в черзі `userskills.catalog-sync` (Ready = 1); запустіть сервіс — подію оброблено, черга порожня.
+
+### Тести
+
+`dotnet test Platform.slnx`: `Platform.Tests/MessagingTests` (контракт і JSON події, топологія, передача trace context через заголовки-`byte[]`), наявні тести сервісів проходять без брокера завдяки `NoOpEventPublisher`.
