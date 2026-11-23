@@ -34,7 +34,13 @@ public sealed class SkillAggregationService(
     ILogger<SkillAggregationService> logger) : ISkillAggregationService
 {
     private static readonly ActivitySource Source = new("Platform.Aggregator");
-    private static readonly TimeSpan CallDeadline = TimeSpan.FromSeconds(3);
+
+    // Deadline gRPC-виклику — верхня межа ВСЬОГО виклику разом із повторами обох рівнів (HTTP-обробник і retry каналу).
+    // Значення узгоджені з профілями ResilienceProfile: критичному Каталогу — більше часу, решті — менше,
+    // щоб відповідь не чекала на другорядний сервіс довше, ніж сам він «вартий».
+    private static readonly TimeSpan CatalogDeadline = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan UserSkillsDeadline = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan MatchingDeadline = TimeSpan.FromSeconds(3);
 
     public async Task<FullSkillDto?> GetFullSkillAsync(int skillId, CancellationToken ct, bool refresh = false)
     {
@@ -58,7 +64,7 @@ public sealed class SkillAggregationService(
         {
             try
             {
-                var reply = await catalog.GetSkillAsync(new GetSkillRequest { Id = skillId }, Options(ct)).ResponseAsync;
+                var reply = await catalog.GetSkillAsync(new GetSkillRequest { Id = skillId }, Options(CatalogDeadline, ct)).ResponseAsync;
                 return ToDto(reply);
             }
             catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
@@ -70,7 +76,7 @@ public sealed class SkillAggregationService(
         var userSkillsTask = SafeAsync(() => CallAsync("userskills-api", skillId, async () =>
         {
             var reply = await userSkills.ListBySkillAsync(
-                new ListBySkillRequest { SkillId = skillId, Limit = 20 }, Options(ct)).ResponseAsync;
+                new ListBySkillRequest { SkillId = skillId, Limit = 20 }, Options(UserSkillsDeadline, ct)).ResponseAsync;
             return (IReadOnlyList<UserSkillSummaryDto>?)reply.UserSkills.Select(ToDto).ToList();
         }), "userskills-api", warnings);
 
@@ -78,7 +84,7 @@ public sealed class SkillAggregationService(
         {
             try
             {
-                var reply = await matching.GetSkillStatsAsync(new GetSkillStatsRequest { SkillId = skillId }, Options(ct)).ResponseAsync;
+                var reply = await matching.GetSkillStatsAsync(new GetSkillStatsRequest { SkillId = skillId }, Options(MatchingDeadline, ct)).ResponseAsync;
                 return ToDto(reply);
             }
             catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
@@ -109,8 +115,8 @@ public sealed class SkillAggregationService(
         return result;
     }
 
-    private static CallOptions Options(CancellationToken ct) =>
-        new(deadline: DateTime.UtcNow.Add(CallDeadline), cancellationToken: ct);
+    private static CallOptions Options(TimeSpan deadline, CancellationToken ct) =>
+        new(deadline: DateTime.UtcNow.Add(deadline), cancellationToken: ct);
 
     private async Task<T?> CallAsync<T>(string service, int skillId, Func<Task<T?>> call, bool critical = false)
     {
