@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using NSubstitute;
 using UserSkills.Bll.Dtos;
-using UserSkills.Bll.Metrics;
+using UserSkills.Api.Metrics;
 using UserSkills.Bll.Services;
 using UserSkills.Domain.Exceptions;
 

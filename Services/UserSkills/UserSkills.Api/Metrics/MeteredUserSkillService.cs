@@ -1,7 +1,7 @@
 using UserSkills.Bll.Dtos;
 using UserSkills.Bll.Services;
 
-namespace UserSkills.Bll.Metrics;
+namespace UserSkills.Api.Metrics;
 
 /// <summary>Декоратор метрик записів користувачів: тривалість кожної операції, бізнес-лічильники й відхилення (зовні кешу).</summary>
 public sealed class MeteredUserSkillService(IUserSkillService inner, UserSkillsMetrics metrics) : IUserSkillService

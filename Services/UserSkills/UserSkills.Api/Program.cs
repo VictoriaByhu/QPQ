@@ -6,11 +6,12 @@ using Platform.ServiceDefaults.Correlation;
 using Platform.ServiceDefaults.Grpc;
 using Serilog;
 using UserSkills.Api.Grpc;
+using UserSkills.Api.HealthChecks;
 using UserSkills.Api.Middleware;
 using UserSkills.Api.Services;
 using UserSkills.Bll.Caching;
 using UserSkills.Bll.Mapping;
-using UserSkills.Bll.Metrics;
+using UserSkills.Api.Metrics;
 using UserSkills.Bll.Services;
 using UserSkills.Dal;
 using UserSkills.Dal.Interfaces;
@@ -30,10 +31,7 @@ builder.AddGrpcServerDefaults();
 
 // Health checks (Лаб. 07): SQL Server — Unhealthy (без бази сервіс не працює), теги "ready" збирає /health/ready;
 // gRPC Health Checking Protocol віддає той самий стан для Aggregator (порт gRPC).
-builder.Services.AddHealthChecks()
-    .AddSqlServer(connectionString, name: "userskills-db", failureStatus: HealthStatus.Unhealthy,
-        tags: ["database", "sql", "ready"], timeout: TimeSpan.FromSeconds(5));
-builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")));
+builder.Services.AddUserSkillsHealthChecks(connectionString);   // SQL Server + gRPC Health (HealthChecks/)
 
 // Кешування (Лаб. 06): L1 IMemoryCache + L2 Redis зі спільної бібліотеки Platform.Caching (ресурс "redis" в AppHost).
 builder.AddTwoLevelCache("UserSkills");

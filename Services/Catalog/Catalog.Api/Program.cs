@@ -2,10 +2,11 @@ using System.Reflection;
 using Catalog.Api.Caching;
 using Platform.Caching;
 using Catalog.Api.Grpc;
+using Catalog.Api.HealthChecks;
 using Catalog.Api.Middleware;
 using Catalog.Bll.Caching;
 using Catalog.Bll.Mapping;
-using Catalog.Bll.Metrics;
+using Catalog.Api.Metrics;
 using Catalog.Bll.Services;
 using Catalog.Bll.Validators;
 using Catalog.Dal;
@@ -35,10 +36,7 @@ builder.AddGrpcServerDefaults();
 
 // Health checks (Лаб. 07): база — Unhealthy (без неї сервіс не працює), теги "ready" збирає /health/ready;
 // gRPC Health Checking Protocol віддає той самий стан для Aggregator (порт gRPC), короткий таймаут — швидке виявлення збою.
-builder.Services.AddHealthChecks()
-    .AddSqlServer(connectionString, name: "catalog-db", failureStatus: HealthStatus.Unhealthy,
-        tags: ["database", "sql", "ready"], timeout: TimeSpan.FromSeconds(5));
-builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")));
+builder.Services.AddCatalogHealthChecks(connectionString);      // SQL Server + gRPC Health (HealthChecks/)
 
 // DAL: DbContext і Unit of Work (один контекст на HTTP-запит).
 builder.Services.AddDbContext<CatalogDbContext>(o => o.UseSqlServer(connectionString));

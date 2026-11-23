@@ -1,5 +1,5 @@
 using Catalog.Bll.Dtos;
-using Catalog.Bll.Metrics;
+using Catalog.Api.Metrics;
 using Catalog.Bll.Services;
 using Catalog.Domain.Exceptions;
 using Microsoft.Extensions.DependencyInjection;

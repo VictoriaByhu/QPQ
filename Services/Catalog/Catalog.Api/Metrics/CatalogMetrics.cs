@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 using Catalog.Domain.Exceptions;
 using Platform.Metrics;
 
-namespace Catalog.Bll.Metrics;
+namespace Catalog.Api.Metrics;
 
 /// <summary>
 /// Бізнес-метрики Каталогу (Meter "Catalog.Api", Singleton). Лічильники зростають одразу після успішної операції;

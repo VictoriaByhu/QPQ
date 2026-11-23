@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 using Platform.Metrics;
 using UserSkills.Domain.Exceptions;
 
-namespace UserSkills.Bll.Metrics;
+namespace UserSkills.Api.Metrics;
 
 /// <summary>
 /// Бізнес-метрики UserSkills (Meter "UserSkills.Api", Singleton): створені записи за типом (Offer/Want), зміни статусу за

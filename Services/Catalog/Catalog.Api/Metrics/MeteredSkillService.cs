@@ -1,7 +1,7 @@
 using Catalog.Bll.Dtos;
 using Catalog.Bll.Services;
 
-namespace Catalog.Bll.Metrics;
+namespace Catalog.Api.Metrics;
 
 /// <summary>
 /// Декоратор метрик навичок: вимірює тривалість кожної операції (разом із кешем) і веде бізнес-лічильники.
