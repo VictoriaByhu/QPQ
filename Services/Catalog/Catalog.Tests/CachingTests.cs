@@ -269,7 +269,8 @@ public sealed class CachingApiTests : IDisposable
         await _client.GetAsync("/api/skills/1");
         await _client.GetAsync("/api/skills/1");
 
-        var body = await _client.GetStringAsync("/health");
+        // /health/cache — лише перевірка кешу: загальний /health тепер включає й SQL Server (Лаб. 07), якого в тесті немає.
+        var body = await _client.GetStringAsync("/health/cache");
         Assert.Contains("Healthy", body);
     }
 }
