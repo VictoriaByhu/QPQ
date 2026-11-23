@@ -3,6 +3,7 @@ using Catalog.GrpcContracts;
 using Grpc.Core;
 using Matching.GrpcContracts;
 using Platform.Aggregator.Services;
+using Platform.Caching;
 using UserSkills.GrpcContracts;
 using Platform.ServiceDefaults.Correlation;
 using Platform.ServiceDefaults.Grpc;
@@ -36,10 +37,7 @@ builder.Services.AddResilientGrpcClient<MatchingService.MatchingServiceClient>(
     new GrpcRetrySettings(2, TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(500), StatusCode.Unavailable));
 
 // Redis (ресурс "redis" з AppHost) — кеш зібраних відповідей. Без нього (запуск поза Aspire) — кеш у пам'яті процесу.
-if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("redis")))
-    builder.AddRedisDistributedCache("redis");
-else
-    builder.Services.AddDistributedMemoryCache();
+builder.AddRedisCache();                     // Redis + health check зі статусом Degraded; без ConnectionStrings:redis — кеш у пам'яті
 builder.Services.AddSingleton<AggregateCache>();
 builder.Services.AddScoped<ISkillAggregationService, SkillAggregationService>();
 

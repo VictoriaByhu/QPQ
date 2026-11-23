@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Platform.ServiceDefaults\Platform.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Platform.Caching\Platform.Caching.csproj" />
   </ItemGroup>
 
   <ItemGroup>
