@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Platform.Messaging;
+namespace Platform.EventBus;
 
 /// <summary>Єдині правила серіалізації для publisher і consumer: camelCase, enum рядками, дати ISO 8601.</summary>
 public static class JsonDefaults

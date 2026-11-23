@@ -1,15 +1,15 @@
 using System.Diagnostics.Metrics;
 
-namespace Platform.Messaging;
+namespace Platform.EventBus;
 
 /// <summary>
-/// Метрики асинхронної комунікації (Meter "Platform.Messaging"; Meter створюється через IMeterFactory).
+/// Метрики асинхронної комунікації (Meter "Platform.EventBus"; Meter створюється через IMeterFactory).
 /// Асинхронні збої «тихі»: на відміну від HTTP-виклику, немає клієнта, який одразу побачить помилку,
 /// тому глибина DLQ і лічильники результатів обробки — основний сигнал для моніторингу.
 /// </summary>
 public sealed class MessagingMetrics
 {
-    public const string MeterName = "Platform.Messaging";
+    public const string MeterName = "Platform.EventBus";
 
     private readonly Counter<long> _published;
     private readonly Counter<long> _consumed;

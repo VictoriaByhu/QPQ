@@ -1,4 +1,4 @@
-namespace Platform.Messaging.Events;
+namespace Platform.EventBus.Events;
 
 /// <summary>
 /// Базовий тип подій між сервісами. Подія незмінна (record) і самодостатня: споживач не звертається

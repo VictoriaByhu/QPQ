@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
-namespace Platform.Messaging.Publishing;
+namespace Platform.EventBus.Publishing;
 
 /// <summary>Звідки подія бере CorrelationId: його несе X-Correlation-Id запиту, що спричинив зміну (Лаб. 05).</summary>
 public interface ICorrelationIdAccessor

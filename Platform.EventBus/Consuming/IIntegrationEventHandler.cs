@@ -1,6 +1,6 @@
-using Platform.Messaging.Events;
+using Platform.EventBus.Events;
 
-namespace Platform.Messaging.Consuming;
+namespace Platform.EventBus.Consuming;
 
 /// <summary>Результат обробки: від нього залежать лише метрики й лог — у будь-якому з цих випадків повідомлення підтверджується.</summary>
 public enum HandleOutcome

@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using Platform.Messaging.Events;
-using Platform.Messaging.Tracing;
+using Platform.EventBus.Events;
+using Platform.EventBus.Tracing;
 using RabbitMQ.Client;
 
-namespace Platform.Messaging.Publishing;
+namespace Platform.EventBus.Publishing;
 
 /// <summary>
 /// Публікує події в RabbitMQ: JSON (System.Text.Json), persistent-доставка, MessageId = EventId, тип події й

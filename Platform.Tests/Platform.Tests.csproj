@@ -25,7 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Platform.Aggregator\Platform.Aggregator.csproj" />
     <ProjectReference Include="..\Platform.Metrics\Platform.Metrics.csproj" />
-    <ProjectReference Include="..\Platform.Messaging\Platform.Messaging.csproj" />
+    <ProjectReference Include="..\Platform.EventBus\Platform.EventBus.csproj" />
     <ProjectReference Include="..\Platform.ServiceDefaults\Platform.ServiceDefaults.csproj" />
   </ItemGroup>
 

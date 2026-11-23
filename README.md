@@ -974,7 +974,7 @@ Catalog.Api ──publish──▶ [catalog-events] topic ──skill.*──▶
 ### Інфраструктура
 
 - AppHost: `AddRabbitMQ("messaging").WithDataVolume().WithManagementPlugin(port: 15672)`; кожен `WithReference(rabbit)` має парний `WaitFor(rabbit)`. Дані брокера лежать у томі й переживають перезапуск.
-- Спільна бібліотека `Platform.Messaging`: `RabbitMQ.Client 7.x` (async API) + `Aspire.RabbitMQ.Client` (`AddRabbitMQClient("messaging")`).
+- Спільна бібліотека `Platform.EventBus`: `RabbitMQ.Client 7.x` (async API) + `Aspire.RabbitMQ.Client` (`AddRabbitMQClient("messaging")`).
 - Якщо рядка підключення `messaging` немає (тести, запуск сервісу окремо), Catalog використовує `NoOpEventPublisher`, а споживачі не реєструються.
 
 ### Топологія (оголошується в коді при старті)
@@ -1016,9 +1016,9 @@ Catalog.Api ──publish──▶ [catalog-events] topic ──skill.*──▶
 
 ### Спостережуваність
 
-- **Trace:** W3C `traceparent` пишеться в заголовки повідомлення; consumer відновлює контекст. У Dashboard → Traces один trace: `Gateway → PUT /api/skills/{id} → catalog-events publish → userskills.catalog-sync process → SQL` і паралельно `matching.catalog-sync process → MongoDB`. Джерело спанів — `Platform.Messaging`.
+- **Trace:** W3C `traceparent` пишеться в заголовки повідомлення; consumer відновлює контекст. У Dashboard → Traces один trace: `Gateway → PUT /api/skills/{id} → catalog-events publish → userskills.catalog-sync process → SQL` і паралельно `matching.catalog-sync process → MongoDB`. Джерело спанів — `Platform.EventBus`.
 - **Логи:** структуровані, у scope — `CorrelationId`, `EventId`, `EventType`; помилки й DLQ — рівнів `Warning`/`Error`.
-- **Метрики** (`Platform.Messaging`): `messaging.events.published`, `messaging.events.consumed{outcome}`, `messaging.dlq.depth` (оновлюється кожні 15 с; при глибині > 0 — `Warning`).
+- **Метрики** (`Platform.EventBus`): `messaging.events.published`, `messaging.events.consumed{outcome}`, `messaging.dlq.depth` (оновлюється кожні 15 с; при глибині > 0 — `Warning`).
 
 ### Сценарії перевірки
 
@@ -1030,4 +1030,4 @@ Catalog.Api ──publish──▶ [catalog-events] topic ──skill.*──▶
 
 ### Тести
 
-`dotnet test Platform.slnx`: `Platform.Tests/MessagingTests` (контракт і JSON події, топологія, передача trace context через заголовки-`byte[]`), наявні тести сервісів проходять без брокера завдяки `NoOpEventPublisher`.
+`dotnet test Platform.slnx`: `Platform.Tests/EventBusTests` (контракт і JSON події, топологія, передача trace context через заголовки-`byte[]`), наявні тести сервісів проходять без брокера завдяки `NoOpEventPublisher`.

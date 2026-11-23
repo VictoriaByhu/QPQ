@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
-using Platform.Messaging.Events;
+using Platform.EventBus.Events;
 
-namespace Platform.Messaging.Publishing;
+namespace Platform.EventBus.Publishing;
 
 /// <summary>
 /// Публікація подій. Викликається лише ПІСЛЯ успішного збереження змін у базі: якщо транзакція не вдалася,

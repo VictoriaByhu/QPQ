@@ -1,7 +1,7 @@
 using System.Reflection;
 using Catalog.Api.Caching;
 using Platform.Caching;
-using Platform.Messaging;
+using Platform.EventBus;
 using Catalog.Api.Grpc;
 using Catalog.Api.HealthChecks;
 using Catalog.Api.Middleware;

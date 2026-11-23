@@ -3,11 +3,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Platform.Messaging.Consuming;
-using Platform.Messaging.Publishing;
+using Platform.EventBus.Consuming;
+using Platform.EventBus.Publishing;
 using RabbitMQ.Client;
 
-namespace Platform.Messaging;
+namespace Platform.EventBus;
 
 /// <summary>
 /// Підключення брокера повідомлень до сервісу. Рядок підключення "messaging" передає Aspire (ресурс RabbitMQ в AppHost).

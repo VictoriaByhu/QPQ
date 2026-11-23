@@ -4,12 +4,12 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Platform.Messaging.Events;
-using Platform.Messaging.Tracing;
+using Platform.EventBus.Events;
+using Platform.EventBus.Tracing;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
-namespace Platform.Messaging.Consuming;
+namespace Platform.EventBus.Consuming;
 
 /// <summary>
 /// Довготривалий споживач черги (BackgroundService) з ручним підтвердженням. Рішення щодо кожного повідомлення:

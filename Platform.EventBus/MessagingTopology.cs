@@ -1,6 +1,6 @@
 using RabbitMQ.Client;
 
-namespace Platform.Messaging;
+namespace Platform.EventBus;
 
 /// <summary>
 /// Топологія RabbitMQ: exchanges, черги, bindings і dead letter exchange. Оголошується в коді під час старту

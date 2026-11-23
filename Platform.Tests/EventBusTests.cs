@@ -4,16 +4,16 @@ using System.Text.Json;
 using OpenTelemetry;
 using OpenTelemetry.Context.Propagation;
 using OpenTelemetry.Trace;
-using Platform.Messaging;
-using Platform.Messaging.Events;
-using Platform.Messaging.Tracing;
+using Platform.EventBus;
+using Platform.EventBus.Events;
+using Platform.EventBus.Tracing;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
 namespace Platform.Tests;
 
-/// <summary>Тести Platform.Messaging (Лаб. 08): контракт події, топологія, передача trace context через брокер.</summary>
-public class MessagingTests
+/// <summary>Тести Platform.EventBus (Лаб. 08): контракт події, топологія, передача trace context через брокер.</summary>
+public class EventBusTests
 {
     [Fact]
     public void Event_GetsUniqueIdAndUtcTimestamp()
@@ -59,7 +59,7 @@ public class MessagingTests
     [Fact]
     public async Task NoOpPublisher_DoesNothing()
     {
-        var ex = await Record.ExceptionAsync(() => new Platform.Messaging.Publishing.NoOpEventPublisher(Microsoft.Extensions.Logging.Abstractions.NullLogger<Platform.Messaging.Publishing.NoOpEventPublisher>.Instance)
+        var ex = await Record.ExceptionAsync(() => new Platform.EventBus.Publishing.NoOpEventPublisher(Microsoft.Extensions.Logging.Abstractions.NullLogger<Platform.EventBus.Publishing.NoOpEventPublisher>.Instance)
             .PublishAsync(new SkillChangedEvent(1, "x", SkillChangeType.Deleted), "catalog-events", "skill.deleted"));
         Assert.Null(ex);
     }

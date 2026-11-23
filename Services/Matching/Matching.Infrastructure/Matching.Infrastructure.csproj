@@ -19,7 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Matching.Application\Matching.Application.csproj" />
     <ProjectReference Include="..\Matching.Domain\Matching.Domain.csproj" />
-    <ProjectReference Include="..\..\..\Platform.Messaging\Platform.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\Platform.EventBus\Platform.EventBus.csproj" />
   </ItemGroup>
 
 </Project>

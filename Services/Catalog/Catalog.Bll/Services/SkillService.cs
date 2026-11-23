@@ -7,9 +7,9 @@ using Catalog.Domain.Models;
 using Catalog.Domain.Specifications;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Platform.Messaging;
-using Platform.Messaging.Events;
-using Platform.Messaging.Publishing;
+using Platform.EventBus;
+using Platform.EventBus.Events;
+using Platform.EventBus.Publishing;
 
 namespace Catalog.Bll.Services;
 

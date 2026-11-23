@@ -5,7 +5,7 @@ using OpenTelemetry.Context.Propagation;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
-namespace Platform.Messaging.Tracing;
+namespace Platform.EventBus.Tracing;
 
 /// <summary>
 /// Передача контексту трасування через брокер у форматі W3C (заголовки traceparent/tracestate).
@@ -14,8 +14,8 @@ namespace Platform.Messaging.Tracing;
 /// </summary>
 public static class TracePropagation
 {
-    /// <summary>Назва джерела spans; додається в ServiceDefaults через AddSource("Platform.Messaging").</summary>
-    public const string SourceName = "Platform.Messaging";
+    /// <summary>Назва джерела spans; додається в ServiceDefaults через AddSource("Platform.EventBus").</summary>
+    public const string SourceName = "Platform.EventBus";
 
     public static readonly ActivitySource Source = new(SourceName);
     private static readonly TextMapPropagator Propagator = Propagators.DefaultTextMapPropagator;

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
-using Platform.Messaging.Events;
+using Platform.EventBus.Events;
 
-namespace Platform.Messaging.Consuming;
+namespace Platform.EventBus.Consuming;
 
 internal sealed record EventRoute(
     Type EventType,

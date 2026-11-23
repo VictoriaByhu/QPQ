@@ -1,4 +1,4 @@
-namespace Platform.Messaging.Events;
+namespace Platform.EventBus.Events;
 
 public enum SkillChangeType { Created, Updated, Deleted }
 

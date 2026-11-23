@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 
-namespace Platform.Messaging.Consuming;
+namespace Platform.EventBus.Consuming;
 
 /// <summary>
 /// Періодично читає глибину DLQ (passive declare не змінює чергу) і віддає її в gauge messaging.dlq.depth.
