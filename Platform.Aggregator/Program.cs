@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Catalog.GrpcContracts;
 using Grpc.Core;
 using Matching.GrpcContracts;
+using Platform.Aggregator.HealthChecks;
 using Platform.Aggregator.Services;
 using Platform.Caching;
 using UserSkills.GrpcContracts;
@@ -38,6 +39,7 @@ builder.Services.AddResilientGrpcClient<MatchingService.MatchingServiceClient>(
 
 // Redis (ресурс "redis" з AppHost) — кеш зібраних відповідей. Без нього (запуск поза Aspire) — кеш у пам'яті процесу.
 builder.AddRedisCache();                     // Redis + health check зі статусом Degraded; без ConnectionStrings:redis — кеш у пам'яті
+builder.Services.AddDownstreamHealthChecks();   // Лаб. 07: /health/ready перевіряє gRPC Health сервісів, від яких залежить Aggregator
 builder.Services.AddSingleton<AggregateCache>();
 builder.Services.AddScoped<ISkillAggregationService, SkillAggregationService>();
 
