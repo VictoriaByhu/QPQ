@@ -1,6 +1,7 @@
 using System.Reflection;
 using Catalog.Api.Caching;
 using Platform.Caching;
+using Platform.Messaging;
 using Catalog.Api.Grpc;
 using Catalog.Api.HealthChecks;
 using Catalog.Api.Middleware;
@@ -37,6 +38,10 @@ builder.AddGrpcServerDefaults();
 // Health checks (Лаб. 07): база — Unhealthy (без неї сервіс не працює), теги "ready" збирає /health/ready;
 // gRPC Health Checking Protocol віддає той самий стан для Aggregator (порт gRPC), короткий таймаут — швидке виявлення збою.
 builder.Services.AddCatalogHealthChecks(connectionString);      // SQL Server + gRPC Health (HealthChecks/)
+
+// Брокер повідомлень (Лаб. 08): publisher подій SkillChanged. Рядок підключення "messaging" передає Aspire;
+// без нього (тести, запуск без AppHost) події лише логуються й сервіс працює як раніше.
+builder.AddEventPublisher();                                   // IConnection (Aspire.RabbitMQ.Client) + RabbitMqEventPublisher
 
 // DAL: DbContext і Unit of Work (один контекст на HTTP-запит).
 builder.Services.AddDbContext<CatalogDbContext>(o => o.UseSqlServer(connectionString));
