@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Спільна основа бізнес-метрик сервісів: Meter через IMeterFactory, гістограма тривалості операцій і gauge «операцій у роботі».
+       Лише System.Diagnostics.Metrics з BCL — без залежностей від ASP.NET Core чи OpenTelemetry. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
