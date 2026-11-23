@@ -57,6 +57,12 @@ curl -i http://localhost:5000/api/aggregator/skills/999999/full            # 404
 - *Часткова відповідь:* зупиніть `userskills-api` у Dashboard і повторіть `.../full?refresh=true` — відповідь `200` із полем `warnings` (≈ 3 с, deadline); зупинка `catalog-api` дає `503`.
 - *Redis недоступний:* зупиніть контейнер `redis` — сервіси відповідають далі (L1 + база), `/health/cache` показує `Degraded`.
 
+**Сценарії Лаб. 7 (resilience, метрики, health checks):**
+
+- *Часткова відповідь і circuit breaker:* зупиніть `matching-api` у Dashboard і виконайте `.../full?refresh=true` кілька разів поспіль — перші запити ≈ 2 с (повтор + таймаут), далі `OnCircuitOpened` у Structured logs (категорія `Platform.Resilience` / `Polly`) і відповідь за ≈ 10 мс із `warnings`.
+- *Health checks:* `GET /health/live` (процес), `/health/ready` (залежності, JSON з деталями), `/health/startup` на порту будь-якого сервісу з Dashboard; зупинка SQL Server → `live` 200, `ready` 503; зупинка Redis → `ready` 200 зі статусом `Degraded`.
+- *Метрики:* Dashboard → Metrics → `Catalog.Api`, `UserSkills.Api`, `Matching.Api`, `Platform.Aggregator`, `Polly` (`resilience.polly.strategy.events`, фільтр `event.name`).
+
 Повний опис архітектури, кешування, gRPC та порівняння з Лаб. 05 — у розділі [Лаб. 06](#лаб-06-grpc-і-кешування-imemorycache--redis) нижче; детально по сервісах — у `Services/*/README.md`.
 
 ## Предметна область і контексти
@@ -844,3 +850,105 @@ curl -i "http://localhost:5000/api/aggregator/skills/1/full?refresh=true"   # з
 - **Скріншоти для здачі:** trace повторного запиту без SQL-span; trace агрегувального запиту із gRPC-spans клієнта й сервера в одному trace; метрика `cache.hits` (Metrics → `Catalog.Cache`).
 
 Тести: `dotnet test Services/Catalog/Catalog.Tests` — 63 тести, з них нові: двохрівневий кеш (L1/L2, інвалідація, версії груп, збій Redis, витіснення за `SizeLimit`), декоратори (повторне читання без бази, свіжі дані після зміни), наскрізний PUT → GET і gRPC-контракт (`NotFound`, `InvalidArgument`, спільний кеш із REST).
+
+## Лаб. 07: resilience, метрики та health checks
+
+Платформу з Лаб. 05–06 доповнено відмовостійкістю (Polly через `Microsoft.Extensions.Http.Resilience`), власними бізнес-метриками (OpenTelemetry Meter API) і health checks усіх залежностей. Код платформи (бізнес-логіка сервісів) не змінювався: нове підключається в `ServiceDefaults`, `Program.cs` і декораторах.
+
+```
+Gateway ──► Aggregator ──gRPC──► catalog-api      [Critical]     retry 3, CB 30 %, deadline 12 с
+ (ready:    (ready: gRPC Health   userskills-api   [NonCritical]  retry 2, CB 50 %, deadline 7 с
+ aggregator)  усіх трьох)         matching-api     [BestEffort]   retry 1, CB 70 %, deadline 3 с
+```
+
+### Що де лежить
+
+| Частина | Файли |
+|---|---|
+| Профілі й `AddPlatformResilience` (RemoveAllResilienceHandlers → власні значення, логування переходів) | `Platform.ServiceDefaults/Resilience/*` |
+| gRPC-клієнт з двома рівнями повторів (`AddResilientGrpcClient`) | `Platform.ServiceDefaults/Grpc/GrpcClientExtensions.cs`, реєстрація в `Platform.Aggregator/Program.cs` |
+| Стандартний обробник для всіх клієнтів, Meter `Polly`, підписка на meters сервісів | `Platform.ServiceDefaults/Extensions.cs` |
+| Основа бізнес-метрик (`IMeterFactory`, гістограма, gauge) | `Platform.Metrics/ServiceMetrics.cs` |
+| Метрики сервісів | `Catalog.Bll/Metrics/*`, `UserSkills.Bll/Metrics/*`, `Matching.Application/Metrics/*` + `Common/Behaviors/MetricsBehavior.cs`, `Platform.Aggregator/Services/AggregatorMetrics.cs` |
+| Endpoints `/health/live`, `/health/ready`, `/health/startup`, JSON-writer, startup check | `Platform.ServiceDefaults/Extensions.cs`, `Platform.ServiceDefaults/Health/*` |
+| Health checks баз і gRPC Health | `Program.cs` кожного сервісу; `Platform.Aggregator/HealthChecks/*`; `Platform.ApiGateway/AggregatorHealthCheck.cs` |
+| Redis (Degraded) і graceful degradation кешу | `Platform.Caching/CacheExtensions.cs` (`AddRedisCache`), `TwoLevelCache.cs`, `AggregateCache.cs` |
+| Тести | `Platform.Tests` (resilience, метрики, health), `*Tests/Metered*`, `MetricsBehaviorTests` |
+
+### Resilience
+
+**Один обробник на клієнта, без нашарування.** `ConfigureHttpClientDefaults` у ServiceDefaults додає стандартний обробник (rate limiter → загальний таймаут → retry → circuit breaker → таймаут спроби) усім клієнтам. Клієнти Aggregator створюються тією самою фабрикою, тому стандартний обробник діє і для HTTP, і для gRPC. Для клієнтів з власним профілем `AddPlatformResilience` спершу викликає `RemoveAllResilienceHandlers()`, і лише потім додає свій обробник — інакше retry накладався б на retry. Тест `Get_IsRetried_ExactlyMaxRetryAttemptsTimes_WithoutLayeredHandlers` перевіряє, що кількість спроб рівно `MaxRetryAttempts + 1`.
+
+**Параметри за критичністю сервісу** (кожне значення має причину):
+
+| Клієнт | Критичність | Retry (затримка) | Circuit breaker (збої / вікно / пауза) | Таймаут спроби / загальний | Deadline gRPC | Чому так |
+|---|---|---|---|---|---|---|
+| `CatalogServiceClient` | критичний (`Critical`) | 3 (300 мс, exp + jitter) | 30 % / 30 с / 10 с | 2 с / 11 с | 12 с | Без довідника картку навички не зібрати: варто повторювати довше, а ланцюг розмикати чутливіше, щоб швидко припинити марні виклики. |
+| `UserSkillsServiceClient` | некритичний (`NonCritical`) | 2 (200 мс) | 50 % / 20 с / 15 с | 1,5 с / 6 с | 7 с | Без записів відповідь часткова: менше повторів, коротші таймаути. |
+| `MatchingServiceClient` | «за можливості» (`BestEffort`) | 1 (100 мс) | 70 % / 20 с / 20 с | 1 с / 2,5 с | 3 с | Лише статистика: швидко здатися й віддати часткову відповідь; висока толерантність до збоїв. |
+
+Спільне: `MinimumThroughput = 6` (за замовчуванням 100 — на навчальному стенді з малим трафіком ланцюг не розімкнувся б); `UseJitter = true` проти thundering herd; `SamplingDuration ≥ 2 × AttemptTimeout` (інакше застосунок не стартує через валідацію налаштувань).
+
+> **Загальний таймаут має вміщувати всі спроби з затримками:** `Total ≥ Attempt × (Retry + 1) + сума затримок`. На першому прогоні `BestEffort` мав total 3 с при 2 × 1,5 с + затримка — друга спроба обривалась зовнішнім таймаутом, не потрапляла у вибірку circuit breaker, і ланцюг не розмикався зовсім. Після виправлення (профілі вище; перевіряється тестом `Profiles_ReflectServiceCriticality`) ланцюг розмикається після 3 запитів.
+
+**gRPC.** HTTP-обробник повторює лише збої транспорту (розрив, таймаут, 5xx/408/429): помилки gRPC (`Unavailable`, `DeadlineExceeded`) приходять у трейлерах відповіді з HTTP 200 і йому не видимі. Тому канал має ще й власну retry-політику за статусами (`ServiceConfig`: `Unavailable`, для Каталогу ще `ResourceExhausted`; експоненційна затримка; `RetryThrottling` не дає добивати сервіс). gRPC завжди йде методом POST, а всі виклики Aggregator — read-методи (ідемпотентні), тому для них `disableRetryForUnsafeMethods: false`; для майбутніх HTTP-клієнтів із записом лишається типове `DisableForUnsafeHttpMethods()`.
+
+**Redis — необов'язкова залежність (graceful degradation).** `TwoLevelCache` і `AggregateCache` виконують усі операції з Redis у `try/catch` з таймаутом 500 мс; при збої пишуть попередження, на 15 с пропускають L2 і читають з бази даних (Лаб. 06). Перевірено живим прогоном: зупинка контейнера `redis` не ламає запити.
+
+### Метрики (OpenTelemetry Meter API)
+
+Усі класи метрик — Singleton, `Meter` створюється через `IMeterFactory`, імена `Meter` додано в `AddMeter` у ServiceDefaults. Спільні для кожного сервісу інструменти (`ServiceMetrics`): гістограма `<префікс>.operation.duration` (мс, `Stopwatch`; **записується і для невдалих виконань**, тег `status=success|failure`) і `ObservableGauge` `<префікс>.operations.in_flight` (знімок стану).
+
+| Meter | Інструмент | Тип | Теги |
+|---|---|---|---|
+| `Catalog.Api` | `catalog.skills.created` / `.updated` / `.deleted` | Counter | — |
+| | `catalog.skills.rejected` | Counter | `operation`, `result` = conflict / validation / not_found |
+| | `catalog.operation.duration`, `catalog.operations.in_flight` | Histogram, Gauge | `operation`, `status` |
+| `UserSkills.Api` | `userskills.created` | Counter | `userskill.type` = Offer / Want |
+| | `userskills.status_changed` | Counter | `userskill.status` = Active / Paused / Archived |
+| | `userskills.deleted`, `userskills.rejected`, `userskills.operation.duration`, `userskills.operations.in_flight` | Counter, Histogram, Gauge | `operation`, `result`, `status` |
+| `Matching.Api` | `matching.matches.generated` | Counter | `result` = created / upgraded / skipped |
+| | `matching.matches.status_changed` | Counter | `match.status` |
+| | `matching.requests.rejected`, `matching.operation.duration`, `matching.operations.in_flight` | Counter, Histogram, Gauge | `operation` (ім'я запиту MediatR), `result`, `status` |
+| `Platform.Aggregator` | `aggregator.skill.requests` | Counter | `result` = full / partial / not_found / unavailable, `cache.hit` |
+| | `aggregator.downstream.failures` | Counter | `service` |
+| | `aggregator.operation.duration`, `aggregator.operations.in_flight` | Histogram, Gauge | `operation`, `status` |
+| `Polly` | `resilience.polly.strategy.events`, `.attempt.duration`, `.pipeline.duration` | вбудовані | `event.name` (OnRetry, OnCircuitOpened, OnTimeout…), `pipeline.name` |
+
+**Кардинальність.** Теги — лише значення зі скінченних множин (операція, результат, статус, тип, назва сервісу). Ідентифікатори користувачів, записів і запитів у теги не потрапляють: кожна унікальна комбінація тегів — окремий часовий ряд. Однакові назви тегів (`operation`, `status`, `result`) у всіх сервісах.
+
+### Health checks
+
+| Endpoint | Що перевіряє | Збій |
+|---|---|---|
+| `/health/live` (і `/alive`) | лише процес (`self`), без залежностей, відповідь миттєва | оркестратор перезапускає процес |
+| `/health/ready` | перевірки з тегом `ready`, JSON з деталями кожної (статус, опис, тривалість) | HTTP 503 → тимчасово виключається з балансування; `Degraded` = HTTP 200 |
+| `/health/startup` | запуск завершено (міграції, сідінг, hosted services) | Unhealthy, доки застосунок стартує |
+| `/health` | усі перевірки (для Aspire Dashboard, `WithHttpHealthCheck("/health")`) | — |
+| `/health/cache` | статистика кешу (Лаб. 06) | — |
+
+| Сервіс | Перевірки `ready` | Статус збою |
+|---|---|---|
+| Catalog | `catalog-db` (SQL Server, `SELECT 1`, 5 с), `redis-cache` (PING, 3 с), `cache` | Unhealthy / **Degraded** |
+| UserSkills | `userskills-db` (SQL Server, 5 с), `redis-cache`, `cache` | Unhealthy / **Degraded** |
+| Matching | `matching-db` (MongoDB ping через `IMongoClient`, 5 с), `redis-cache`, `cache` | Unhealthy / **Degraded** |
+| Aggregator | `catalog-api` (gRPC Health), `userskills-api`, `matching-api`, `redis-cache` | Каталог — Unhealthy; решта — **Degraded** (часткові відповіді) |
+| Gateway | `aggregator` (його `/health/ready`) | Degraded (прямі маршрути працюють і без Aggregator) |
+
+Redis має статус збою **Degraded**, а не Unhealthy: кеш необов'язковий, сервіс без нього працює з бази, тому `/health/ready` лишається HTTP 200. Інтеграція Aspire сама додає health check Redis зі статусом Unhealthy — його вимкнено (`DisableHealthChecks`) і замінено власним `AddRedis(... failureStatus: Degraded)` у `AddRedisCache`.
+
+Кожен gRPC-сервіс віддає стандартний gRPC Health Checking Protocol (`AddGrpcHealthChecks` + `MapGrpcHealthChecksService`) на основі тих самих перевірок `ready`; Aggregator викликає його власним `IHealthCheck` (`GrpcDependencyHealthCheck`, deadline 2 с, `RpcException` → статус збою). Клієнти health check створено **без** resilience-обробника: перевірка має показувати реальний стан сервісу, а не результат повторів чи розімкненого ланцюга.
+
+### Результати живого прогону (локальні контейнери, Aspire + podman)
+
+| Сценарій | Результат |
+|---|---|
+| `matching-api` зупинено, `.../full?refresh=true` ×10 | перші 3 запити ≈ 2,1 с (повтор + таймаут, у логах `Retry` / `OnTimeout`), далі `Circuit OPENED for MatchingServiceClient (best-effort)`, наступні відповіді ≈ 8 мс із `warnings: ["matching-api is unavailable"]` |
+| Aggregator `/health/ready` при цьому | `Degraded` (HTTP 200): `matching-api` Degraded, решта Healthy |
+| Redis зупинено | сервіси `ready` → `Degraded` (HTTP 200), `/api/skills/1` і Aggregator відповідають далі |
+| SQL Server зупинено | `/health/live` → 200; `/health/ready` Catalog і UserSkills → 503 (`*-db` Unhealthy); Aggregator `ready` → 503 (`catalog-api` Unhealthy) |
+| `POST /api/skills` двічі з тим самим slug | `catalog.skills.created` = 1, `catalog.skills.rejected{result=conflict}`, `catalog.operation.duration` для обох (перевірено `dotnet-counters`) |
+
+### Тести
+
+`dotnet test Platform.slnx`: нові тести в `Platform.Tests` (повтори без нашарування, circuit breaker fail-fast, профілі за критичністю, gRPC retry, endpoints `/health/live|ready|startup`, gRPC health check, метрики) і в тестах сервісів (метрики-декоратори та `MetricsBehavior`).
