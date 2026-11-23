@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Matching.Domain\Matching.Domain.csproj" />
     <ProjectReference Include="..\..\..\Platform.Caching\Platform.Caching.csproj" />
+    <ProjectReference Include="..\..\..\Platform.Metrics\Platform.Metrics.csproj" />
   </ItemGroup>
 
 </Project>
