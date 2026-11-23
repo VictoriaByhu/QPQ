@@ -5,7 +5,9 @@ using Matching.Infrastructure;
 using Matching.WebApi.Grpc;
 using Matching.WebApi.Mapping;
 using Matching.WebApi.Middleware;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.OpenApi.Models;
+using MongoDB.Driver;
 using Platform.ServiceDefaults.Correlation;
 using Platform.ServiceDefaults.Grpc;
 using Serilog;
@@ -39,7 +41,12 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
     ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier);
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-builder.Services.AddHealthChecks().AddMongoDb(name: "mongodb");
+// Health checks (Лаб. 07): MongoDB (команда ping через зареєстрований IMongoClient) — Unhealthy; теги "ready" збирає /health/ready;
+// gRPC Health Checking Protocol віддає той самий стан для Aggregator (порт gRPC).
+builder.Services.AddHealthChecks()
+    .AddMongoDb(sp => sp.GetRequiredService<IMongoClient>(), name: "matching-db", failureStatus: HealthStatus.Unhealthy,
+        tags: ["database", "mongodb", "ready"], timeout: TimeSpan.FromSeconds(5));
+builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")));
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -67,9 +74,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
-app.MapGrpcService<MatchingGrpcService>();       // gRPC (HTTP/2) для Aggregator; REST лишається для зовнішніх клієнтів
+app.MapGrpcService<MatchingGrpcService>();
+app.MapGrpcHealthChecksService();                // grpc.health.v1.Health/Check — стан сервісу для Aggregator       // gRPC (HTTP/2) для Aggregator; REST лишається для зовнішніх клієнтів
 app.MapDefaultEndpoints();
-app.MapCacheHealth();                            // GET /health/cache: hits/misses/hitRatio за рівнями                       // /health (разом із перевіркою MongoDB) і /alive
+app.MapCacheHealth();                            // GET /health/cache: hits/misses/hitRatio за рівнями
 
 app.Run();
 
