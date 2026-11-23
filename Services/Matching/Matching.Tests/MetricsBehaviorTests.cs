@@ -2,7 +2,7 @@ using Matching.Application.Common.Behaviors;
 using Matching.Application.Common.Exceptions;
 using Matching.Application.Common.Models;
 using Matching.Application.Matches.Commands.GenerateMatches;
-using Matching.Application.Metrics;
+using Matching.WebApi.Metrics;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;

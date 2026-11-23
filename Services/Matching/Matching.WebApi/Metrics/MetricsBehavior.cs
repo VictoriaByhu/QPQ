@@ -1,9 +1,9 @@
 using Matching.Application.Common.Models;
 using Matching.Application.Matches.Commands.UpdateMatchStatus;
-using Matching.Application.Metrics;
+using Matching.WebApi.Metrics;
 using MediatR;
 
-namespace Matching.Application.Common.Behaviors;
+namespace Matching.WebApi.Metrics;
 
 /// <summary>
 /// Зовнішній behavior конвеєра MediatR: вимірює тривалість кожного запиту/команди для ВСІХ виконань (і невдалих),

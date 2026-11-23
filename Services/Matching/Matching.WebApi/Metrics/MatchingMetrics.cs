@@ -4,7 +4,7 @@ using Matching.Application.Common.Exceptions;
 using Matching.Domain.Exceptions;
 using Platform.Metrics;
 
-namespace Matching.Application.Metrics;
+namespace Matching.WebApi.Metrics;
 
 /// <summary>
 /// Бізнес-метрики Matching (Meter "Matching.Api", Singleton): кількість підібраних пар за результатом підбору

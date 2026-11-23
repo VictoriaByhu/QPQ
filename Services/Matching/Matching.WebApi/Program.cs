@@ -3,6 +3,8 @@ using System.Reflection;
 using Matching.Application;
 using Matching.Infrastructure;
 using Matching.WebApi.Grpc;
+using Matching.WebApi.HealthChecks;
+using Matching.WebApi.Metrics;
 using Matching.WebApi.Mapping;
 using Matching.WebApi.Middleware;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -22,6 +24,10 @@ builder.AddGrpcServerDefaults();
 
 // Кешування (Лаб. 06): L1 IMemoryCache + L2 Redis зі спільної бібліотеки Platform.Caching; запити кешує CachingBehavior у MediatR.
 builder.AddTwoLevelCache("Matching");
+
+// Метрики (Лаб. 07): behavior реєструється ДО AddApplication, тож він найзовнішній у конвеєрі MediatR і міряє весь запит.
+builder.Services.AddSingleton<MatchingMetrics>();
+builder.Services.AddScoped(typeof(MediatR.IPipelineBehavior<,>), typeof(MetricsBehavior<,>));
 
 // Кожен шар надає власний метод розширення.
 builder.Services
@@ -43,10 +49,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Health checks (Лаб. 07): MongoDB (команда ping через зареєстрований IMongoClient) — Unhealthy; теги "ready" збирає /health/ready;
 // gRPC Health Checking Protocol віддає той самий стан для Aggregator (порт gRPC).
-builder.Services.AddHealthChecks()
-    .AddMongoDb(sp => sp.GetRequiredService<IMongoClient>(), name: "matching-db", failureStatus: HealthStatus.Unhealthy,
-        tags: ["database", "mongodb", "ready"], timeout: TimeSpan.FromSeconds(5));
-builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")));
+builder.Services.AddMatchingHealthChecks();                    // MongoDB + gRPC Health (HealthChecks/)
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
