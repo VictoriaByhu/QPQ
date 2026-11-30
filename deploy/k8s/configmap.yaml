@@ -1,0 +1,30 @@
+# Non-secret settings. Secrets come from `kubectl create secret` (see README.md); nothing secret is stored here.
+# Service discovery keys use the same format the Aspire AppHost and aspirate produce: services__<name>__http__0.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_HTTP_PORTS: "8080"
+  services__sessions-api__http__0: "http://sessions-api"
+  services__swaps-api__http__0: "http://swaps-api"
+  services__messages-api__http__0: "http://messages-api"
+  services__aggregator__http__0: "http://aggregator"
+  services__auth-api__http__0: "http://auth-api"
+  services__payments-api__http__0: "http://payments-api"
+  # Token validation: Auth Service tokens use the shared key (gateway-secrets); IdentityServer and Keycloak are
+  # resolved only when such a token arrives and are not part of the manual deployment.
+  IdentityServer__Authority: "http://identityserver"
+  services__keycloak__http__0: "http://keycloak:8080"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sessions-config
+data:
+  # Staging, not Production: sessions-api seeds its demo data (skills, sessions of the test users) outside Production.
+  ASPNETCORE_ENVIRONMENT: "Staging"
+  ASPNETCORE_HTTP_PORTS: "8080"
+  IdentityServer__Authority: "http://identityserver"
+  services__keycloak__http__0: "http://keycloak:8080"
