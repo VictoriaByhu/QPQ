@@ -365,3 +365,9 @@ FodyWeavers.xsd
 
 # Mock email outbox of Auth.Api
 Services/Auth/Auth.Api/App_Data/
+
+# aspirate (Lab 10): prepared manifests and secret env files written by Platform.AppHost/aspirate.ps1 / aspirate apply
+Platform.AppHost/aspirate-manifest*.json
+Platform.AppHost/aspirate-output/**/.*.secrets
+# aspirate keeps the -pa parameter values in plain text in its state file
+Platform.AppHost/aspirate-state.json

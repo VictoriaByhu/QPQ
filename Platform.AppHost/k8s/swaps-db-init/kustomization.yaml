@@ -1,0 +1,4 @@
+# Creates the QPQ_Swaps schema, which WithCreationScript does locally but the Aspire manifest does not carry.
+# The scripts come from ConfigMap swaps-db-scripts, created from db/p1 by aspirate.ps1 apply.
+resources:
+- job.yaml

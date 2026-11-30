@@ -1,0 +1,42 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: swaps-db-init
+  labels:
+    app: swaps-db-init
+spec:
+  backoffLimit: 20
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: swaps-db-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: sqlcmd
+        # The SQL Server image already on the node; it ships sqlcmd.
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        imagePullPolicy: IfNotPresent
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          set -e
+          SQLCMD="/opt/mssql-tools18/bin/sqlcmd -C -b -S sql,1433 -U sa -P $MSSQL_SA_PASSWORD"
+          until $SQLCMD -Q "SELECT 1" > /dev/null 2>&1; do echo "waiting for sql"; sleep 5; done
+          # Idempotent scripts: IF NOT EXISTS / CREATE OR ALTER / MERGE.
+          for script in schema procedures seed; do echo "running $script.sql"; $SQLCMD -i /scripts/$script.sql; done
+        env:
+        - name: MSSQL_SA_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: sql-secrets
+              key: MSSQL_SA_PASSWORD
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+      volumes:
+      - name: scripts
+        configMap:
+          name: swaps-db-scripts
