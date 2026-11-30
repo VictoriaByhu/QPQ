@@ -1,0 +1,39 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: swaps-api
+  labels:
+    app: swaps-api
+spec:
+  minReadySeconds: 60
+  replicas: 1
+  selector:
+    matchLabels:
+      app: swaps-api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: swaps-api
+    spec:
+      containers:
+      - name: swaps-api
+        image: swaps-api:lab10
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: https
+          containerPort: 8443
+        - name: grpc
+          containerPort: 8081
+        envFrom:
+        - configMapRef:
+            name: swaps-api-env
+        - secretRef:
+            name: swaps-api-extra-secrets
+        - secretRef:
+            name: swaps-api-secrets
+      terminationGracePeriodSeconds: 180

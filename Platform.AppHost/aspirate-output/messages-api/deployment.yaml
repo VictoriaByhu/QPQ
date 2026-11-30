@@ -1,0 +1,39 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: messages-api
+  labels:
+    app: messages-api
+spec:
+  minReadySeconds: 60
+  replicas: 1
+  selector:
+    matchLabels:
+      app: messages-api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: messages-api
+    spec:
+      containers:
+      - name: messages-api
+        image: messages-api:lab10
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: https
+          containerPort: 8443
+        - name: grpc
+          containerPort: 8081
+        envFrom:
+        - configMapRef:
+            name: messages-api-env
+        - secretRef:
+            name: messages-api-extra-secrets
+        - secretRef:
+            name: messages-api-secrets
+      terminationGracePeriodSeconds: 180

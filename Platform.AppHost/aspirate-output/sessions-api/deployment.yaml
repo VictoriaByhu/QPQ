@@ -1,0 +1,39 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sessions-api
+  labels:
+    app: sessions-api
+spec:
+  minReadySeconds: 60
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sessions-api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: sessions-api
+    spec:
+      containers:
+      - name: sessions-api
+        image: sessions-api:lab10
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: https
+          containerPort: 8443
+        - name: grpc
+          containerPort: 8081
+        envFrom:
+        - configMapRef:
+            name: sessions-api-env
+        - secretRef:
+            name: sessions-api-extra-secrets
+        - secretRef:
+            name: sessions-api-secrets
+      terminationGracePeriodSeconds: 180

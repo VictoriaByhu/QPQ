@@ -1,0 +1,21 @@
+resources:
+- ../k8s/swaps-db-init
+- sql
+- mongo
+- redis
+- messaging
+- auth-api
+- identityserver-sql
+- identityserver
+- keycloak
+- swaps-api
+- sessions-api
+- messages-api
+- payments-api
+- aggregator
+- gateway
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+

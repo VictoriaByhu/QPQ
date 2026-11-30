@@ -1,0 +1,44 @@
+resources:
+- deployment.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: gateway-env
+  literals:
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EXCEPTION_LOG_ATTRIBUTES=true
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EVENT_LOG_ATTRIBUTES=true
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+    - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    - HTTP_PORTS=8080;8000
+    - SWAPS-API_HTTP=http://swaps-api:8080
+    - services__swaps-api__http__0=http://swaps-api:8080
+    - SWAPS-API_GRPC=swaps-api:8081
+    - services__swaps-api__grpc__0=swaps-api:8081
+    - SESSIONS-API_HTTP=http://sessions-api:8080
+    - services__sessions-api__http__0=http://sessions-api:8080
+    - SESSIONS-API_GRPC=sessions-api:8081
+    - services__sessions-api__grpc__0=sessions-api:8081
+    - MESSAGES-API_HTTP=http://messages-api:8080
+    - services__messages-api__http__0=http://messages-api:8080
+    - MESSAGES-API_GRPC=messages-api:8081
+    - services__messages-api__grpc__0=messages-api:8081
+    - AGGREGATOR_HTTP=http://aggregator:8080
+    - services__aggregator__http__0=http://aggregator:8080
+    - AUTH-API_HTTP=http://auth-api:8080
+    - services__auth-api__http__0=http://auth-api:8080
+    - PAYMENTS-API_HTTP=http://payments-api:8080
+    - services__payments-api__http__0=http://payments-api:8080
+    - IdentityServer__Authority=http://identityserver:8080
+    - KEYCLOAK_HTTP=http://keycloak:8080
+    - services__keycloak__http__0=http://keycloak:8080
+    - KEYCLOAK_MANAGEMENT=keycloak:9000
+    - services__keycloak__management__0=keycloak:9000
+    - ASPNETCORE_URLS=http://+:8080;
+
+secretGenerator:
+- name: gateway-extra-secrets
+  envs:
+  - .gateway.extra.secrets
