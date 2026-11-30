@@ -1,8 +1,33 @@
-using Microsoft.AspNetCore.Http;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+
+// JWT Authentication у Gateway
+var jwtSettings = builder.Configuration.GetSection("JwtSettings");
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSettings["Issuer"],
+            ValidAudience = jwtSettings["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings["SecretKey"]!)),
+            ClockSkew = TimeSpan.Zero
+        };
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("authenticated", policy => policy.RequireAuthenticatedUser());
+});
 
 // Включаємо Service Discovery Aspire для YARP
 builder.Services.AddReverseProxy()
@@ -13,28 +38,22 @@ var app = builder.Build();
 
 app.MapDefaultEndpoints();
 
-// === ДОДАНА ЧАСТИНА: Middleware для CorrelationId та Логування маршрутизації ===
+// === Middleware для CorrelationId та Логування маршрутизації ===
 app.Use(async (context, next) =>
 {
-    // 1. Беремо існуючий Correlation-Id або генеруємо новий
     var correlationId = context.Request.Headers["X-Correlation-Id"].FirstOrDefault() ?? Guid.NewGuid().ToString();
-
-    // 2. Прокидаємо в поточний запит (щоб YARP передав його далі сервісам)
     context.Request.Headers.TryAdd("X-Correlation-Id", correlationId);
 
     var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
     var sw = System.Diagnostics.Stopwatch.StartNew();
 
-    // Передаємо управління далі по pipeline (до YARP)
     await next();
 
     sw.Stop();
 
-    // 3. Зчитуємо інформацію про маршрут YARP (якщо запит був смаршрутизований)
     var endpoint = context.GetEndpoint();
     var routeName = endpoint?.DisplayName ?? "No Route Match";
 
-    // 4. Логуємо необхідні за критеріями дані
     logger.LogInformation(
         "Gateway Routing -> Method: {Method}, Path: {Path}, Route: {Route}, Status: {StatusCode}, Duration: {Duration}ms, CorrelationId: {CorrelationId}",
         context.Request.Method,
@@ -44,7 +63,9 @@ app.Use(async (context, next) =>
         sw.ElapsedMilliseconds,
         correlationId);
 });
-// ==============================================================================
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapReverseProxy();
 
