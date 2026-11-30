@@ -141,11 +141,13 @@ switch ($Action) {
     }
     'apply' {
         kubectl config use-context $KubeContext | Out-Host
+        # Created directly from the files: piping YAML between native commands in Windows PowerShell re-encodes it
+        # and would turn the Ukrainian seed text into '?'.
+        kubectl delete configmap swaps-db-scripts --ignore-not-found | Out-Host
         kubectl create configmap swaps-db-scripts `
             --from-file=schema.sql=../db/p1/schema.sql `
             --from-file=procedures.sql=../db/p1/procedures.sql `
-            --from-file=seed.sql=../db/p1/seed.sql `
-            --dry-run=client -o yaml | kubectl apply -f - | Out-Host
+            --from-file=seed.sql=../db/p1/seed.sql | Out-Host
         $password = Read-AspiratePassword
         aspirate apply --non-interactive -i $OutputPath --secret-password $password --kube-context $KubeContext
         if ($LASTEXITCODE -ne 0) { throw 'aspirate apply failed.' }
