@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Platform.Security.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Swaps.Api.Services;
@@ -7,6 +9,9 @@ using Swaps.Bll.Services;
 namespace Swaps.Api.Controllers;
 
 [ApiController]
+[Authorize]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/swaps")]
 [Produces("application/json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -15,6 +20,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 {
     /// <summary>Lists swaps of the current user with optional filters and paging.</summary>
     [HttpGet]
+    [RequirePermission(Permissions.Swaps.Read)]
     [ProducesResponseType<IReadOnlyList<SwapListItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<SwapListItemDto>>> GetMine(
         [FromQuery] SwapQueryDto query, CancellationToken ct)
@@ -22,6 +28,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Returns a swap with its details and skills.</summary>
     [HttpGet("{id:int}")]
+    [RequirePermission(Permissions.Swaps.Read)]
     [ProducesResponseType<SwapDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SwapDto>> GetById(int id, CancellationToken ct)
@@ -29,6 +36,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Creates a swap (swap, details, skills and history in one transaction).</summary>
     [HttpPost]
+    [RequirePermission(Permissions.Swaps.Create)]
     [ProducesResponseType<SwapDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SwapDto>> Create(CreateSwapDto input, CancellationToken ct)
@@ -39,6 +47,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Updates swap details. Allowed for the initiator while the swap is Pending.</summary>
     [HttpPut("{id:int}/details")]
+    [RequirePermission(Permissions.Swaps.Update)]
     [ProducesResponseType<SwapDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -48,6 +57,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Soft-deletes a swap.</summary>
     [HttpDelete("{id:int}")]
+    [RequirePermission(Permissions.Swaps.Delete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -59,6 +69,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Partner accepts a Pending swap.</summary>
     [HttpPost("{id:int}/accept")]
+    [RequirePermission(Permissions.Swaps.Approve)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -73,6 +84,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Partner rejects a Pending swap.</summary>
     [HttpPost("{id:int}/reject")]
+    [RequirePermission(Permissions.Swaps.Respond)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -87,6 +99,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Cancels a swap (initiator while Pending, either participant once Accepted).</summary>
     [HttpPost("{id:int}/cancel")]
+    [RequirePermission(Permissions.Swaps.Respond)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -101,6 +114,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Marks an Accepted swap as Completed.</summary>
     [HttpPost("{id:int}/complete")]
+    [RequirePermission(Permissions.Swaps.Respond)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -115,6 +129,7 @@ public class SwapsController(ISwapService swaps, ICurrentUser currentUser) : Con
 
     /// <summary>Returns the status history of a swap.</summary>
     [HttpGet("{id:int}/history")]
+    [RequirePermission(Permissions.Swaps.Read)]
     [ProducesResponseType<IReadOnlyList<SwapStatusHistoryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<SwapStatusHistoryDto>>> GetHistory(int id, CancellationToken ct)

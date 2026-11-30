@@ -1,3 +1,4 @@
+using Platform.Security.Authorization;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Platform.ServiceDefaults.Grpc;
@@ -8,6 +9,8 @@ using Swaps.Grpc;
 
 namespace Swaps.Api.Grpc;
 
+/// <summary>Read side for the aggregator. Its Client Credentials token (scope swaps.read) grants swaps:read; the user comes in x-user-id.</summary>
+[RequirePermission(Permissions.Swaps.Read)]
 public sealed class SwapsGrpcService(ISwapCardReader cards, ISkillService skills) : SwapsService.SwapsServiceBase
 {
     public override async Task<SwapReply> GetSwap(GetSwapRequest request, ServerCallContext context)

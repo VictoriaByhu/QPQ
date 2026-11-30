@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
+using Platform.Security.Authentication;
+using Platform.Security.Authorization;
 using System.Reflection;
 using Microsoft.OpenApi.Models;
 using Platform.EventBus;
@@ -70,6 +73,22 @@ builder.Services.AddScoped<ISkillService>(sp =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
+// Authentication: one policy scheme picks the issuer scheme by the token's iss (see Platform.Security).
+builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
+    .AddIssuerSelector()
+    .AddAuthServiceJwtBearer(
+        issuer: "qpq-auth-service",
+        audience: "qpq-platform",
+        signingKey: builder.Configuration["Jwt:SigningKey"]);
+
+// Authorization: one policy per permission ([RequirePermission]) and the IdentityServer scope policies.
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPermissionPolicies(Permissions.Swaps.All);
+    options.AddScopePolicies("swaps.read", "swaps.write");
+});
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
 builder.Services.AddAutoMapper(cfg =>
 {
     var licenseKey = builder.Configuration["AutoMapper:LicenseKey"];
@@ -98,19 +117,19 @@ builder.Services.AddSwaggerGen(options =>
         Description = "Swaps subdomain: swaps, their skills and status history."
     });
 
-    options.AddSecurityDefinition("UserId", new OpenApiSecurityScheme
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Type = SecuritySchemeType.ApiKey,
-        In = ParameterLocation.Header,
-        Name = "X-User-Id",
-        Description = "Development only: GUID of the current user (UserId from Identity)."
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Access token of Auth Service, IdentityServer or Keycloak (RPT)."
     });
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "UserId" }
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
             },
             Array.Empty<string>()
         }
@@ -131,6 +150,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapGrpcService<SwapsGrpcService>();
