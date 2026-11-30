@@ -36,33 +36,45 @@ var auth = builder.AddProject<Projects.Auth_Api>("auth-api")
 
 // WithHttpHealthCheck makes the dashboard show real health and makes WaitFor wait for Healthy, not just a started process.
 // /health answers 200 for Healthy and Degraded, so a stopped Redis does not hold back the services that depend on it.
+// Every service validates Auth Service tokens, so each one gets the shared HMAC key.
 var swaps = builder.AddProject<Projects.Swaps_Api>("swaps-api")
     .WithReference(swapsDb).WaitFor(swapsDb)
     .WithReference(redis).WaitFor(redis)
     .WithReference(rabbit).WaitFor(rabbit)
+    .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithHttpHealthCheck("/health");
 
 var sessions = builder.AddProject<Projects.Sessions_Api>("sessions-api")
     .WithReference(sessionsDb).WaitFor(sessionsDb)
     .WithReference(rabbit).WaitFor(rabbit)
+    .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithHttpHealthCheck("/health");
 
 var messages = builder.AddProject<Projects.Messages_WebApi>("messages-api")
     .WithReference(messagesDb).WaitFor(messagesDb)
     .WithReference(rabbit).WaitFor(rabbit)
+    .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
+    .WithHttpHealthCheck("/health");
+
+// Demo payments service with stubs; admin only.
+var payments = builder.AddProject<Projects.Payments_Api>("payments-api")
+    .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithHttpHealthCheck("/health");
 
 var aggregator = builder.AddProject<Projects.Platform_Aggregator>("aggregator")
     .WithReference(swaps).WithReference(sessions).WithReference(messages)
     .WithReference(redis).WaitFor(redis)
     .WaitFor(swaps).WaitFor(sessions).WaitFor(messages)
+    .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithHttpHealthCheck("/health");
 
 builder.AddProject<Projects.Platform_ApiGateway>("gateway")
     .WithHttpEndpoint(port: 5000, name: "public")
     .WithReference(swaps).WithReference(sessions).WithReference(messages)
     .WithReference(aggregator)
-    .WaitFor(aggregator)
+    .WithReference(auth).WithReference(payments)
+    .WaitFor(aggregator).WaitFor(auth).WaitFor(payments)
+    .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithHttpHealthCheck("/health");
 
 builder.Build().Run();
