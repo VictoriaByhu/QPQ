@@ -6,8 +6,8 @@ namespace Qpq.Keycloak;
 /// <summary>Client factory: the flow-specific settings, default scopes and audience mappers live here once.</summary>
 public static class ClientFactory
 {
-    /// <summary>Scopes every user-facing client gets by default; qpq-user adds the user_id claim.</summary>
-    public static readonly string[] UserDefaultScopes = ["acr", "basic", "profile", "email", "roles", "web-origins", QpqRealm.UserIdScopeName];
+    /// <summary>Scopes every user-facing client gets by default.</summary>
+    public static readonly string[] UserDefaultScopes = ["acr", "basic", "profile", "email", "roles", "web-origins"];
 
     public static readonly string[] ServiceDefaultScopes = ["acr", "basic", "roles"];
 
@@ -51,7 +51,28 @@ public static class ClientFactory
             RealmId = ctx.Id,
             ClientId = client.Id,
             DefaultScopes = scopes
-        }, CustomResourceOptions.Merge(ctx.Options, new CustomResourceOptions { DependsOn = { ctx.UserIdScope } }));
+        }, ctx.Options);
+        return client;
+    }
+
+    /// <summary>
+    /// Adds the <c>user_id</c> claim (the seed GUID from the user attribute) to the client's tokens. Keycloak builds an
+    /// RPT with the mappers of the resource server client (its audience), so resource servers get this mapper as well.
+    /// </summary>
+    public static Client WithUserIdClaim(this Client client, RealmContext ctx)
+    {
+        _ = new UserAttributeProtocolMapper($"{client.GetResourceName()}-user-id", new UserAttributeProtocolMapperArgs
+        {
+            RealmId = ctx.Id,
+            ClientId = client.Id,
+            Name = QpqRealm.UserIdAttribute,
+            UserAttribute = QpqRealm.UserIdAttribute,
+            ClaimName = QpqRealm.UserIdAttribute,
+            ClaimValueType = "String",
+            AddToAccessToken = true,
+            AddToIdToken = true,
+            AddToUserinfo = true
+        }, ctx.Options);
         return client;
     }
 
@@ -99,6 +120,7 @@ public static class Clients
                 publicClient: false,
                 directAccessGrants: true)
             .WithDefaultScopes(ctx, ClientFactory.UserDefaultScopes)
+            .WithUserIdClaim(ctx)
             .WithAudiences(ctx, apis);
 
         var swagger = ctx.AuthorizationCodeClient("qpq.swagger", "QPQ Swagger UI",
@@ -106,6 +128,7 @@ public static class Clients
                 webOrigins: SwaggerOrigins,
                 publicClient: true)
             .WithDefaultScopes(ctx, ClientFactory.UserDefaultScopes)
+            .WithUserIdClaim(ctx)
             .WithAudiences(ctx, apis);
 
         var aggregator = ctx.ClientCredentialsClient("qpq.aggregator", "QPQ Aggregator")

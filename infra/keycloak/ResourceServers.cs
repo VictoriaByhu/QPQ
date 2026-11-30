@@ -76,7 +76,7 @@ public static class ResourceServers
                 AllowRemoteResourceManagement = false,
                 KeepDefaults = false
             }
-        }, ctx.Options);
+        }, ctx.Options).WithUserIdClaim(ctx);
 
         var scopes = spec.Scopes.ToDictionary(
             scope => scope,

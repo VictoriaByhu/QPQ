@@ -5,8 +5,8 @@ using Pulumi.Keycloak.OpenId;
 
 namespace Qpq.Keycloak;
 
-/// <summary>The realm, its user profile (with the <c>user_id</c> attribute) and the client scope that puts it into tokens.</summary>
-public sealed record RealmContext(Realm Realm, ClientScope UserIdScope, CustomResourceOptions Options, string KeycloakUrl)
+/// <summary>The realm with its user profile; the <c>user_id</c> claim is added per client (see <see cref="ClientFactory.WithUserIdClaim"/>).</summary>
+public sealed record RealmContext(Realm Realm, CustomResourceOptions Options, string KeycloakUrl)
 {
     public Output<string> Id => Realm.Id;
 }
@@ -18,7 +18,6 @@ public static class QpqRealm
     /// <summary>User attribute and claim with the platform user id (the GUID of the seed data).</summary>
     public const string UserIdAttribute = "user_id";
 
-    public const string UserIdScopeName = "qpq-user";
 
     public static RealmContext Create(string keycloakUrl, CustomResourceOptions options)
     {
@@ -56,28 +55,7 @@ public static class QpqRealm
             }
         }, options);
 
-        var userIdScope = new ClientScope("qpq-user-scope", new ClientScopeArgs
-        {
-            RealmId = realm.Id,
-            Name = UserIdScopeName,
-            Description = "Platform user id (user_id) in access and id tokens",
-            IncludeInTokenScope = false
-        }, options);
-
-        _ = new UserAttributeProtocolMapper("qpq-user-id-mapper", new UserAttributeProtocolMapperArgs
-        {
-            RealmId = realm.Id,
-            ClientScopeId = userIdScope.Id,
-            Name = UserIdAttribute,
-            UserAttribute = UserIdAttribute,
-            ClaimName = UserIdAttribute,
-            ClaimValueType = "String",
-            AddToAccessToken = true,
-            AddToIdToken = true,
-            AddToUserinfo = true
-        }, options);
-
-        return new RealmContext(realm, userIdScope, options, keycloakUrl);
+        return new RealmContext(realm, options, keycloakUrl);
     }
 
     private static RealmUserProfileAttributeArgs Attribute(string name, string displayName, bool userEditable, bool adminOnly = false)
