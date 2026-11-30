@@ -1,3 +1,7 @@
+using Messages.WebApi.Security;
+using Microsoft.AspNetCore.Authorization;
+using Platform.Security.Authentication;
+using Platform.Security.Authorization;
 using System.Text.Json.Serialization;
 using MediatR;
 using Messages.WebApi.HealthChecks;
@@ -38,6 +42,22 @@ builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(MessageMetric
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
+// Authentication: one policy scheme picks the issuer scheme by the token's iss (see Platform.Security).
+builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
+    .AddIssuerSelector()
+    .AddAuthServiceJwtBearer(
+        issuer: "qpq-auth-service",
+        audience: "qpq-platform",
+        signingKey: builder.Configuration["Jwt:SigningKey"]);
+
+// Authorization: one policy per permission ([RequirePermission]) and the IdentityServer scope policies.
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPermissionPolicy(MessagesPolicies.Read, Permissions.Messages.Read);
+    options.AddPermissionPolicy(MessagesPolicies.Write, Permissions.Messages.Write);
+});
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
 
@@ -59,19 +79,19 @@ builder.Services.AddSwaggerGen(options =>
         Description = "Swaps subdomain: conversations of accepted swaps, messages and attachments (Clean Architecture, CQRS, MongoDB)."
     });
 
-    options.AddSecurityDefinition("UserId", new OpenApiSecurityScheme
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Type = SecuritySchemeType.ApiKey,
-        In = ParameterLocation.Header,
-        Name = HttpContextCurrentUser.UserIdHeader,
-        Description = "Development only: GUID of the current user (UserId from Identity)."
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Access token of Auth Service, IdentityServer or Keycloak (RPT)."
     });
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "UserId" }
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
             },
             Array.Empty<string>()
         }
@@ -81,7 +101,6 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
-app.UseMiddleware<LogContextMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -90,6 +109,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+app.UseAuthentication();
+app.UseMiddleware<LogContextMiddleware>();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapGrpcService<MessagesGrpcService>();

@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Messages.WebApi.Security;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Messages.Application.Common.Models;
@@ -18,6 +20,7 @@ public sealed class MessagesController(ISender sender, ICurrentUser currentUser)
     : ApiControllerBase(sender, currentUser)
 {
     [HttpGet("~/api/conversations/{conversationId}/messages")]
+    [Authorize(Policy = MessagesPolicies.Read)]
     [EndpointSummary("Chronological message feed of a conversation with optional full-text search.")]
     [ProducesResponseType<PagedResult<MessageDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -28,6 +31,7 @@ public sealed class MessagesController(ISender sender, ICurrentUser currentUser)
             new GetMessagesListQuery(conversationId, UserId, search, senderId, page, pageSize), ct));
 
     [HttpGet("{id}")]
+    [Authorize(Policy = MessagesPolicies.Read)]
     [EndpointSummary("Returns a message; the ETag header carries the document version.")]
     [ProducesResponseType<MessageDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -39,6 +43,7 @@ public sealed class MessagesController(ISender sender, ICurrentUser currentUser)
     }
 
     [HttpPost("~/api/conversations/{conversationId}/messages/text")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Sends a text message to the conversation.")]
     [ProducesResponseType<MessageDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -52,6 +57,7 @@ public sealed class MessagesController(ISender sender, ICurrentUser currentUser)
     }
 
     [HttpPost("~/api/conversations/{conversationId}/messages/file")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Sends a message with attachments previously uploaded to the conversation.")]
     [ProducesResponseType<MessageDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -66,6 +72,7 @@ public sealed class MessagesController(ISender sender, ICurrentUser currentUser)
     }
 
     [HttpPut("{id}")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Edits the text of an own message; If-Match enables the optimistic concurrency check.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -79,6 +86,7 @@ public sealed class MessagesController(ISender sender, ICurrentUser currentUser)
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Soft-deletes an own message.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

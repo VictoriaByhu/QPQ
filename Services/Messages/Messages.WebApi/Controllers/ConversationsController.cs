@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Messages.WebApi.Security;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Messages.Application.Common.Models;
@@ -18,6 +20,7 @@ public sealed class ConversationsController(ISender sender, ICurrentUser current
     : ApiControllerBase(sender, currentUser)
 {
     [HttpGet]
+    [Authorize(Policy = MessagesPolicies.Read)]
     [EndpointSummary("Lists conversations of the current user, newest activity first.")]
     [ProducesResponseType<PagedResult<ConversationDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<ConversationDto>>> GetList(
@@ -26,6 +29,7 @@ public sealed class ConversationsController(ISender sender, ICurrentUser current
         => Ok(await Sender.Send(new GetConversationsListQuery(UserId, swapStatus, page, pageSize), ct));
 
     [HttpGet("{id}")]
+    [Authorize(Policy = MessagesPolicies.Read)]
     [EndpointSummary("Returns a conversation; the ETag header carries the document version.")]
     [ProducesResponseType<ConversationDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -37,6 +41,7 @@ public sealed class ConversationsController(ISender sender, ICurrentUser current
     }
 
     [HttpPost]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Opens a conversation for an accepted swap and posts the SwapAccepted system message.")]
     [ProducesResponseType<ConversationDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -49,6 +54,7 @@ public sealed class ConversationsController(ISender sender, ICurrentUser current
     }
 
     [HttpPut("{id}/status")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Completes or cancels the swap of the conversation and posts a system message.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -62,6 +68,7 @@ public sealed class ConversationsController(ISender sender, ICurrentUser current
     }
 
     [HttpPost("{id}/read")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Marks the conversation as read by the current user.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -73,6 +80,7 @@ public sealed class ConversationsController(ISender sender, ICurrentUser current
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Deletes a closed conversation together with its messages and attachments.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

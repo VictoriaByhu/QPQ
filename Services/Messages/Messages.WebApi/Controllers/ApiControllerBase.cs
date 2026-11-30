@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Messages.WebApi.Services;
@@ -5,6 +6,8 @@ using Messages.WebApi.Services;
 namespace Messages.WebApi.Controllers;
 
 [ApiController]
+[Authorize]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Produces("application/json")]
 [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

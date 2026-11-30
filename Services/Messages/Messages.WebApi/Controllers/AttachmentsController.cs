@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Messages.WebApi.Security;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Messages.Application.Attachments.Commands.UploadAttachment;
@@ -15,6 +17,7 @@ public sealed class AttachmentsController(ISender sender, ICurrentUser currentUs
     : ApiControllerBase(sender, currentUser)
 {
     [HttpGet("~/api/conversations/{conversationId}/attachments")]
+    [Authorize(Policy = MessagesPolicies.Read)]
     [EndpointSummary("Lists files of a conversation, newest first.")]
     [ProducesResponseType<PagedResult<AttachmentDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -24,6 +27,7 @@ public sealed class AttachmentsController(ISender sender, ICurrentUser currentUs
         => Ok(await Sender.Send(new GetAttachmentsListQuery(conversationId, UserId, page, pageSize), ct));
 
     [HttpGet("{id}")]
+    [Authorize(Policy = MessagesPolicies.Read)]
     [EndpointSummary("Returns attachment metadata.")]
     [ProducesResponseType<AttachmentDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -31,6 +35,7 @@ public sealed class AttachmentsController(ISender sender, ICurrentUser currentUs
         => Ok(await Sender.Send(new GetAttachmentByIdQuery(id, UserId), ct));
 
     [HttpPost("~/api/conversations/{conversationId}/attachments")]
+    [Authorize(Policy = MessagesPolicies.Write)]
     [EndpointSummary("Registers metadata of a file uploaded to the file storage.")]
     [ProducesResponseType<AttachmentDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

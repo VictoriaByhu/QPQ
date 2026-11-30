@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Messages.WebApi.Security;
 using FluentValidation;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
@@ -11,6 +13,8 @@ using Platform.ServiceDefaults.Grpc;
 
 namespace Messages.WebApi.Grpc;
 
+/// <summary>Read side for the aggregator. Its Client Credentials token (scope messages.read) meets the policy; the user comes in x-user-id.</summary>
+[Authorize(Policy = MessagesPolicies.Read)]
 public sealed class MessagesGrpcService(ISender sender) : MessagesService.MessagesServiceBase
 {
     public override async Task<SwapConversationReply> GetSwapConversation(
