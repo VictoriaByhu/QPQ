@@ -7,6 +7,7 @@ using Grpc.Net.Client.Configuration;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Http.Resilience;
+using Platform.Aggregator.Auth;
 using Polly;
 using QPQ.Reviews.Grpc;
 
@@ -15,6 +16,10 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. Інфраструктура
 builder.AddServiceDefaults();
 builder.Services.AddOpenApi();
+
+// ЛАБ 09: Client Credentials Flow (M2M токен від IdentityServer)
+builder.Services.AddHttpClient("IdentityServerTokenClient");
+builder.Services.AddTransient<ClientCredentialsTokenHandler>();
 
 // 2. Налаштування Композитного DTO
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -27,7 +32,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.AddRedisDistributedCache("redis");
 
 // ==========================================
-// ЛАБ 07: RESILIENCE ДЛЯ КЛІЄНТІВ AGGREGATOR
+// ЛАБ 07 + ЛАБ 09: RESILIENCE ТА AUTH ДЛЯ КЛІЄНТІВ AGGREGATOR
 // ==========================================
 
 // Некритичний сервіс: Reviews (gRPC) — швидко здатися й повернути часткову відповідь
@@ -35,9 +40,9 @@ builder.Services.AddGrpcClient<ReviewsService.ReviewsServiceClient>(client =>
 {
     client.Address = new Uri("https://reviews-api");
 })
+    .AddHttpMessageHandler<ClientCredentialsTokenHandler>()
     .ConfigureChannel(channel =>
     {
-        // Retry-політика на рівні gRPC-статусів (HTTP-обробник не бачить статуси в трейлерах)
         channel.ServiceConfig = new ServiceConfig
         {
             MethodConfigs =
@@ -69,9 +74,9 @@ builder.Services.AddGrpcClient<ReviewsService.ReviewsServiceClient>(client =>
         o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(2);
         o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(5);
 
-        o.CircuitBreaker.FailureRatio = 0.7; // менш чутливий (некритичний сервіс)
+        o.CircuitBreaker.FailureRatio = 0.7;
         o.CircuitBreaker.MinimumThroughput = 5;
-        o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10); // >= 2 * AttemptTimeout
+        o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
         o.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(15);
         o.CircuitBreaker.OnOpened = args =>
         {
@@ -95,6 +100,7 @@ builder.Services.AddHttpClient<SwapClient>(client =>
 {
     client.BaseAddress = new Uri("http://swap-service");
 })
+    .AddHttpMessageHandler<ClientCredentialsTokenHandler>()
     .RemoveAllResilienceHandlers()
     .AddStandardResilienceHandler(o =>
     {
@@ -107,9 +113,9 @@ builder.Services.AddHttpClient<SwapClient>(client =>
         o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(4);
         o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(25);
 
-        o.CircuitBreaker.FailureRatio = 0.3; // чутливіший (критичний сервіс)
+        o.CircuitBreaker.FailureRatio = 0.3;
         o.CircuitBreaker.MinimumThroughput = 5;
-        o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30); // >= 2 * AttemptTimeout
+        o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
         o.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(15);
         o.CircuitBreaker.OnOpened = args =>
         {
@@ -140,7 +146,7 @@ builder.Services.AddHealthChecks()
     .AddRedis(
         redisConnectionString: builder.Configuration.GetConnectionString("redis")!,
         name: "redis-cache",
-        failureStatus: HealthStatus.Degraded, // кеш необов'язковий
+        failureStatus: HealthStatus.Degraded,
         tags: ["cache", "redis", "ready"],
         timeout: TimeSpan.FromSeconds(3))
     .AddCheck<ReviewsGrpcHealthCheck>(
@@ -171,7 +177,6 @@ app.MapGet("/api/aggregator/composite/{id}", async (
     var cacheKey = $"aggregator:composite:{id}";
     string? cachedData = null;
 
-    // ЛАБ 07: Graceful degradation при читанні з Redis
     try
     {
         cachedData = await cache.GetStringAsync(cacheKey, cancellationToken);
@@ -232,7 +237,6 @@ app.MapGet("/api/aggregator/composite/{id}", async (
         result.Warnings.Add("Сервіс обміну (SwapService) тимчасово недоступний.");
     }
 
-    // ЛАБ 07: Graceful degradation при записі в Redis
     if (result.Warnings.Count == 0)
     {
         try

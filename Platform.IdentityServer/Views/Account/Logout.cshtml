@@ -1,0 +1,52 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>QPQ IdentityServer - Logout</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: #121212;
+            color: #eee;
+            margin: 0;
+        }
+
+        .card {
+            background: #1e1e1e;
+            padding: 2rem;
+            border-radius: 8px;
+            width: 320px;
+            text-align: center;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #ef4444;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>Sign Out</h2>
+        <p>Do you want to log out?</p>
+        <form method="post" action="/Account/LogoutConfirm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="logoutId" value="@ViewBag.LogoutId" />
+            <button type="submit">Yes, Logout</button>
+        </form>
+    </div>
+</body>
+</html>
