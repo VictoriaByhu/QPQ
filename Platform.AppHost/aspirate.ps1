@@ -58,7 +58,9 @@ function New-PreparedManifest([hashtable]$parameters) {
     if ($LASTEXITCODE -ne 0) { throw 'Generating the Aspire manifest failed.' }
 
     $json = [IO.File]::ReadAllText($raw)
-    foreach ($match in [regex]::Matches($json, '"([\w-]+)-uri-encoded": \{[^{}]*"type": "annotated\.string"[^{}]*\},?\s*')) {
+    # The block's values contain braces ("{mongo-password.value}"), so it is matched as a list of "key": "value" pairs.
+    $annotated = '"([\w-]+)-uri-encoded": \{\s*"type": "annotated\.string"(?:,\s*"[^"]+": "[^"]*")*\s*\},?\s*'
+    foreach ($match in [regex]::Matches($json, $annotated)) {
         $name = $match.Groups[1].Value
         if ($parameters.ContainsKey($name) -and $parameters[$name] -notmatch '^[A-Za-z0-9._~-]+$') {
             throw "Parameter '$name' must be URI-safe (letters, digits, . _ ~ -), since its URI-encoded form is replaced by the plain value."
@@ -68,6 +70,8 @@ function New-PreparedManifest([hashtable]$parameters) {
     # aspirate HTML-escapes '&' in connection strings; SCRAM-SHA-256 is MongoDB's default mechanism anyway.
     $json = $json.Replace('&authMechanism=SCRAM-SHA-256', '')
     $json = [regex]::Replace($json, ',(\s*[}\]])', '$1')
+    if ($json -match 'annotated\.string|-uri-encoded') { throw 'The manifest still contains annotated.string resources or references to them.' }
+    $null = $json | ConvertFrom-Json
     [IO.File]::WriteAllText($prepared, $json, $utf8)
     return $prepared
 }
