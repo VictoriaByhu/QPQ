@@ -25,10 +25,10 @@ public sealed record UserResponse(
 }
 
 public sealed record UpdateUserRequest(
-    [property: Required, MaxLength(100)] string DisplayName,
-    [property: Phone, MaxLength(32)] string? PhoneNumber);
+    [Required, MaxLength(100)] string DisplayName,
+    [Phone, MaxLength(32)] string? PhoneNumber);
 
-public sealed record AddRoleRequest([property: Required] string Role);
+public sealed record AddRoleRequest([Required] string Role);
 
 public sealed record RefreshTokenResponse(
     Guid Id,

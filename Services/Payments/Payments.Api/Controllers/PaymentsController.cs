@@ -10,12 +10,12 @@ namespace Payments.Api.Controllers;
 public sealed record PaymentDto(Guid Id, Guid UserId, decimal Amount, string Currency, string Status, string? Description, DateTime CreatedAt);
 
 public sealed record ProcessPaymentRequest(
-    [property: Required] Guid UserId,
-    [property: Range(0.01, 100_000)] decimal Amount,
-    [property: Required, StringLength(3, MinimumLength = 3)] string Currency,
-    [property: MaxLength(200)] string? Description);
+    [Required] Guid UserId,
+    [Range(0.01, 100_000)] decimal Amount,
+    [Required, StringLength(3, MinimumLength = 3)] string Currency,
+    [MaxLength(200)] string? Description);
 
-public sealed record RefundPaymentRequest([property: Required] Guid PaymentId, [property: MaxLength(200)] string? Reason);
+public sealed record RefundPaymentRequest([Required] Guid PaymentId, [MaxLength(200)] string? Reason);
 
 /// <summary>
 /// Demo payments service: stubs without a payment provider, kept in memory. Every endpoint is admin-only
