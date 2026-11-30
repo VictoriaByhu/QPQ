@@ -1,4 +1,5 @@
-# Minimal SQL Server for the manual sessions-api (demo: data lives in an emptyDir and is lost with the pod).
+# Minimal SQL Server for the manual sessions-api. Data lives in a PersistentVolumeClaim, so stopping the database
+# (scale to 0) and starting it again keeps QPQ_SessionsEf.
 # The sa password comes from the secret sql-server-secrets (see README.md).
 apiVersion: apps/v1
 kind: Deployment
@@ -45,7 +46,19 @@ spec:
           mountPath: /var/opt/mssql
       volumes:
       - name: data
-        emptyDir: {}
+        persistentVolumeClaim:
+          claimName: sql-server-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sql-server-data
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
 ---
 apiVersion: v1
 kind: Service
