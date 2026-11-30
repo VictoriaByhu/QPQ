@@ -1,3 +1,4 @@
+using Duende.AccessTokenManagement;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Messages.Grpc;
@@ -30,20 +31,41 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
     .AddAuthServiceJwtBearer(
         issuer: "qpq-auth-service",
         audience: "qpq-platform",
-        signingKey: builder.Configuration["Jwt:SigningKey"]);
+        signingKey: builder.Configuration["Jwt:SigningKey"])
+    .AddIdentityServerJwtBearer(
+        authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
+        audience: ["swaps_api", "sessions_api", "messages_api"]);
 builder.Services.AddAuthorization();
+
+// Outgoing: the aggregator calls the services with its own Client Credentials token from IdentityServer
+// (client aggregator_service, read scopes only; no 'sub'). The token is cached and renewed before it expires.
+// The user goes along in x-user-id, which the services accept only from such a service token.
+var identityServerAuthority = builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005";
+var identityServerClient = ClientCredentialsClientName.Parse("identityserver");
+builder.Services.AddClientCredentialsTokenManagement()
+    .AddClient(identityServerClient, client =>
+    {
+        client.TokenEndpoint = new Uri($"{identityServerAuthority.TrimEnd('/')}/connect/token");
+        client.ClientId = ClientId.Parse("aggregator_service");
+        client.ClientSecret = ClientSecret.Parse(builder.Configuration["IdentityServer:ClientSecret"]
+            ?? throw new InvalidOperationException("IdentityServer:ClientSecret is not set (AppHost parameter identityserver-aggregator-secret)."));
+        client.Scope = Scope.Parse("swaps.read sessions.read messages.read");
+    });
 
 builder.Services.AddTransient<UserIdForwardingHandler>();
 
 builder.Services.AddGrpcClient<SwapsService.SwapsServiceClient>(o => o.Address = new Uri("https://swaps-api"))
+    .AddClientCredentialsTokenHandler(identityServerClient)
     .AddHttpMessageHandler<UserIdForwardingHandler>()
     .WithResilience(ResiliencePolicies.Swaps)
     .WithGrpcRetry(ResiliencePolicies.Swaps);
 builder.Services.AddGrpcClient<SessionsService.SessionsServiceClient>(o => o.Address = new Uri("https://sessions-api"))
+    .AddClientCredentialsTokenHandler(identityServerClient)
     .AddHttpMessageHandler<UserIdForwardingHandler>()
     .WithResilience(ResiliencePolicies.Sessions)
     .WithGrpcRetry(ResiliencePolicies.Sessions);
 builder.Services.AddGrpcClient<MessagesService.MessagesServiceClient>(o => o.Address = new Uri("https://messages-api"))
+    .AddClientCredentialsTokenHandler(identityServerClient)
     .AddHttpMessageHandler<UserIdForwardingHandler>()
     .WithResilience(ResiliencePolicies.Messages)
     .WithGrpcRetry(ResiliencePolicies.Messages);
