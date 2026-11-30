@@ -63,7 +63,17 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
         signingKey: builder.Configuration["Jwt:SigningKey"])
     .AddIdentityServerJwtBearer(
         authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
-        audience: "sessions_api");
+        audience: "sessions_api")
+    .AddKeycloakJwtBearer(
+        serviceName: "keycloak",
+        realm: "QpqRealm",
+        authenticationScheme: SecuritySchemes.Keycloak,
+        configureOptions: options =>
+        {
+            options.Audience = "sessions-api";
+            if (builder.Environment.IsDevelopment())
+                options.RequireHttpsMetadata = false;
+        });
 
 // Authorization: one policy per permission ([RequirePermission]) and the IdentityServer scope policies.
 builder.Services.AddAuthorization(options =>

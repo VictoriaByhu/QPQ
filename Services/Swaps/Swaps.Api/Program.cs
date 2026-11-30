@@ -82,7 +82,17 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
         signingKey: builder.Configuration["Jwt:SigningKey"])
     .AddIdentityServerJwtBearer(
         authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
-        audience: "swaps_api");
+        audience: "swaps_api")
+    .AddKeycloakJwtBearer(
+        serviceName: "keycloak",
+        realm: "QpqRealm",
+        authenticationScheme: SecuritySchemes.Keycloak,
+        configureOptions: options =>
+        {
+            options.Audience = "swaps-api";
+            if (builder.Environment.IsDevelopment())
+                options.RequireHttpsMetadata = false;
+        });
 
 // Authorization: one policy per permission ([RequirePermission]) and the IdentityServer scope policies.
 builder.Services.AddAuthorization(options =>

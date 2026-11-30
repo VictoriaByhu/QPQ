@@ -17,7 +17,17 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
         signingKey: builder.Configuration["Jwt:SigningKey"])
     .AddIdentityServerJwtBearer(
         authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
-        audience: ["swaps_api", "sessions_api", "messages_api", "payments_api"]);
+        audience: ["swaps_api", "sessions_api", "messages_api", "payments_api"])
+    .AddKeycloakJwtBearer(
+        serviceName: "keycloak",
+        realm: "QpqRealm",
+        authenticationScheme: SecuritySchemes.Keycloak,
+        configureOptions: options =>
+        {
+            options.TokenValidationParameters.ValidAudiences = ["swaps-api", "sessions-api", "messages-api", "payments-api"];
+            if (builder.Environment.IsDevelopment())
+                options.RequireHttpsMetadata = false;
+        });
 builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails();
 

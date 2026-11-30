@@ -19,7 +19,17 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
         signingKey: builder.Configuration["Jwt:SigningKey"])
     .AddIdentityServerJwtBearer(
         authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
-        audience: "payments_api");
+        audience: "payments_api")
+    .AddKeycloakJwtBearer(
+        serviceName: "keycloak",
+        realm: "QpqRealm",
+        authenticationScheme: SecuritySchemes.Keycloak,
+        configureOptions: options =>
+        {
+            options.Audience = "payments-api";
+            if (builder.Environment.IsDevelopment())
+                options.RequireHttpsMetadata = false;
+        });
 
 // Authorization: payments:read, payments:process, payments:refund, granted to admin only.
 builder.Services.AddAuthorization(options =>
