@@ -1,0 +1,28 @@
+# Build context is the repository root (docker build -f <project>/Dockerfile .).
+**/bin/
+**/obj/
+.git/
+.gitignore
+.gitattributes
+.vs/
+.vscode/
+.idea/
+**/*.user
+**/*.suo
+
+# Kubernetes output and anything that may hold secrets
+Platform.AppHost/aspirate-output/
+Platform.AppHost/aspirate-manifest*.json
+Platform.AppHost/aspirate-state.json
+**/*.secrets
+**/.env
+**/App_Data/
+infra/keycloak/Pulumi.*.yaml
+**/secrets.json
+
+# Not needed to build the services
+deploy/
+docs/
+**/*.md
+**/Dockerfile*
+**/.dockerignore
