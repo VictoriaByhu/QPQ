@@ -7,7 +7,7 @@
 | `configmap.yaml` | `gateway-config` (адреси сервісів за DNS-іменами, середовище) і `sessions-config` |
 | `sessions-api-deployment.yaml`, `sessions-api-service.yaml` | sessions-api: 2 репліки, startup/liveness/readiness probes, Service `sessions-api:80 → 8080` |
 | `gateway-deployment.yaml`, `gateway-service.yaml` | gateway: 2 репліки, probes, Service `gateway:80 → 8080` |
-| `sql-server.yaml` | SQL Server 2022 (emptyDir, тобто дані живуть разом із подом), Service `sql-server:1433` |
+| `sql-server.yaml` | SQL Server 2022 з PersistentVolumeClaim `sql-server-data` (дані переживають зупинку пода), Service `sql-server:1433` |
 | `rabbitmq.yaml` | RabbitMQ 4.2, Service `rabbitmq:5672` |
 
 Секретів у файлах немає. Їх створюють командами нижче.
@@ -89,7 +89,7 @@ kubectl scale deploy/sql-server --replicas=1 # після старту SQL по�
 ```
 
 - Readiness (`/health/ready`) перевіряє SQL Server, а liveness (`/health/live`) — лише сам процес. Тому без БД под виходить з endpoints Service, але не рестартує.
-- emptyDir втрачає дані разом із подом SQL. Після повернення sessions-api застосовує міграції й seed заново лише при власному рестарті: `kubectl rollout restart deploy/sessions-api`.
+- Дані лежать у PVC, тому після повернення SQL база `QPQ_SessionsEf` на місці, і readiness сама стає 200 без рестарту sessions-api.
 
 **ConfigMap.** Зміни потрапляють у под лише після рестарту, бо `envFrom` читається під час старту контейнера:
 
