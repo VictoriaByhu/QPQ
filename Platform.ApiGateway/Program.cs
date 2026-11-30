@@ -39,7 +39,8 @@ app.Use(async (ctx, next) =>
         throw;
     }
 
-    var route = ctx.GetReverseProxyFeature()?.Route.Config.RouteId;
+    // A request rejected by authentication or authorization never reaches the proxy and has no proxy feature.
+    var route = ctx.Features.Get<IReverseProxyFeature>()?.Route.Config.RouteId;
     app.Logger.LogInformation("{Method} {Path} from {ClientIp} -> route {Route}: {StatusCode} in {Elapsed} ms",
         ctx.Request.Method, ctx.Request.Path, ctx.Connection.RemoteIpAddress, route,
         ctx.Response.StatusCode, sw.ElapsedMilliseconds);
