@@ -14,6 +14,7 @@
     <ProjectReference Include="..\Services\Swaps\Swaps.Api\Swaps.Api.csproj" />
     <ProjectReference Include="..\Platform.ApiGateway\Platform.ApiGateway.csproj" />
     <ProjectReference Include="..\Platform.Aggregator\Platform.Aggregator.csproj" />
+    <ProjectReference Include="..\Services\Auth\Auth.Api\Auth.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>
