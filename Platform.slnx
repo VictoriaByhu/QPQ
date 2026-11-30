@@ -9,6 +9,9 @@
     <Project Path="Services/Messages/Messages.Infrastructure/Messages.Infrastructure.csproj" />
     <Project Path="Services/Messages/Messages.WebApi/Messages.WebApi.csproj" />
   </Folder>
+  <Folder Name="/Services/Payments/">
+    <Project Path="Services/Payments/Payments.Api/Payments.Api.csproj" />
+  </Folder>
   <Folder Name="/Services/Sessions/">
     <Project Path="Services/Sessions/Sessions.Api/Sessions.Api.csproj" />
     <Project Path="Services/Sessions/Sessions.Bll/Sessions.Bll.csproj" />
