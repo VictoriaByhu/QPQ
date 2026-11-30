@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
+using Platform.Security.Authentication;
+using Platform.Security.Authorization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
@@ -51,6 +54,22 @@ builder.Services.AddScoped<ISkillService, SkillService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
+// Authentication: one policy scheme picks the issuer scheme by the token's iss (see Platform.Security).
+builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
+    .AddIssuerSelector()
+    .AddAuthServiceJwtBearer(
+        issuer: "qpq-auth-service",
+        audience: "qpq-platform",
+        signingKey: builder.Configuration["Jwt:SigningKey"]);
+
+// Authorization: one policy per permission ([RequirePermission]) and the IdentityServer scope policies.
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPermissionPolicies(Permissions.Sessions.All);
+    options.AddScopePolicies("sessions.read", "sessions.write");
+});
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
 builder.Services.AddValidatorsFromAssemblyContaining<CreateSessionDtoValidator>();
 
 builder.Services.AddAutoMapper(cfg =>
@@ -80,19 +99,19 @@ builder.Services.AddSwaggerGen(options =>
         Description = "Swaps subdomain: sessions of accepted swaps, their skills and outcomes (EF Core)."
     });
 
-    options.AddSecurityDefinition("UserId", new OpenApiSecurityScheme
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Type = SecuritySchemeType.ApiKey,
-        In = ParameterLocation.Header,
-        Name = HttpContextCurrentUser.UserIdHeader,
-        Description = "Development only: GUID of the current user (UserId from Identity)."
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Access token of Auth Service, IdentityServer or Keycloak (RPT)."
     });
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "UserId" }
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
             },
             Array.Empty<string>()
         }
@@ -110,7 +129,6 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();
-app.UseMiddleware<LogContextMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -119,6 +137,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+app.UseAuthentication();
+app.UseMiddleware<LogContextMiddleware>();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapGrpcService<SessionsGrpcService>();

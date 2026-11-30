@@ -1,3 +1,4 @@
+using Platform.Security.Authorization;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Platform.ServiceDefaults.Grpc;
@@ -8,6 +9,8 @@ using Sessions.Grpc;
 
 namespace Sessions.Api.Grpc;
 
+/// <summary>Read side for the aggregator. Its Client Credentials token (scope sessions.read) grants sessions:read; the user comes in x-user-id.</summary>
+[RequirePermission(Permissions.Sessions.Read)]
 public sealed class SessionsGrpcService(IAcceptedSwapService swaps) : SessionsService.SessionsServiceBase
 {
     public override async Task<SessionsBySwapReply> GetSessionsBySwap(

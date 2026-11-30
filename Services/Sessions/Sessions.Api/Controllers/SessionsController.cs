@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authorization;
+using Platform.Security.Authorization;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -9,6 +11,9 @@ using Sessions.Bll.Services;
 namespace Sessions.Api.Controllers;
 
 [ApiController]
+[Authorize]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
 [Route("api/sessions")]
 [Produces("application/json")]
 [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -16,6 +21,7 @@ namespace Sessions.Api.Controllers;
 public class SessionsController(ISessionService sessions, ICurrentUser currentUser) : ControllerBase
 {
     [HttpGet]
+    [RequirePermission(Permissions.Sessions.Read)]
     [EndpointSummary("Lists sessions of the current user with filtering, sorting and paging.")]
     [ProducesResponseType<PagedResult<SessionListItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<SessionListItemDto>>> GetList(
@@ -31,6 +37,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
     }
 
     [HttpGet("upcoming")]
+    [RequirePermission(Permissions.Sessions.Read)]
     [EndpointSummary("Returns the nearest planned sessions of the current user.")]
     [ProducesResponseType<IReadOnlyList<SessionListItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<SessionListItemDto>>> GetUpcoming(
@@ -38,6 +45,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
         => Ok(await sessions.GetUpcomingAsync(currentUser.UserId, take, ct));
 
     [HttpGet("{id:int}")]
+    [RequirePermission(Permissions.Sessions.Read)]
     [EndpointSummary("Returns a session with its format, skills and outcome.")]
     [ProducesResponseType<SessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -45,6 +53,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
         => Ok(await sessions.GetByIdAsync(currentUser.UserId, id, ct));
 
     [HttpPost]
+    [RequirePermission(Permissions.Sessions.Create)]
     [EndpointSummary("Plans a session for an accepted swap.")]
     [ProducesResponseType<SessionDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -63,6 +72,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
     }
 
     [HttpPut("{id:int}")]
+    [RequirePermission(Permissions.Sessions.Update)]
     [EndpointSummary("Reschedules a planned session or changes its format and place.")]
     [ProducesResponseType<SessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -81,6 +91,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
     }
 
     [HttpPost("{id:int}/complete")]
+    [RequirePermission(Permissions.Sessions.Publish)]
     [EndpointSummary("Completes a planned session and records its outcome.")]
     [ProducesResponseType<SessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -89,6 +100,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
         => Ok(await sessions.CompleteAsync(currentUser.UserId, id, input, ct));
 
     [HttpPost("{id:int}/cancel")]
+    [RequirePermission(Permissions.Sessions.Update)]
     [EndpointSummary("Cancels a planned session.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -103,6 +115,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
     }
 
     [HttpDelete("{id:int}")]
+    [RequirePermission(Permissions.Sessions.Delete)]
     [EndpointSummary("Soft-deletes a session that is not completed.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -114,6 +127,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
     }
 
     [HttpPost("{id:int}/skills")]
+    [RequirePermission(Permissions.Sessions.Create)]
     [EndpointSummary("Adds a skill to a planned session.")]
     [ProducesResponseType<SessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -122,6 +136,7 @@ public class SessionsController(ISessionService sessions, ICurrentUser currentUs
         => Ok(await sessions.AddSkillAsync(currentUser.UserId, id, input, ct));
 
     [HttpDelete("{id:int}/skills/{skillId:int}")]
+    [RequirePermission(Permissions.Sessions.Delete)]
     [EndpointSummary("Removes a skill from a planned session.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
