@@ -13,7 +13,7 @@ public static class RealmRoles
             {
                 RealmId = ctx.Id,
                 Name = name,
-                Description = $"QPQ {name}: {string.Join(", ", PermissionMatrix.Roles[name].Order())}"
+                Description = $"QPQ {name} ({PermissionMatrix.Roles[name].Count} permissions, see PermissionMatrix)"
             }, ctx.Options),
             StringComparer.OrdinalIgnoreCase);
 }
