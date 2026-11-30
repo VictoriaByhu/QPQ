@@ -1288,7 +1288,7 @@ curl -X POST http://localhost:5000/api/swaps/{id}/complete -H "X-User-Id: $U2" -
 
 ```
 dotnet user-secrets set "Parameters:jwt-signing-key" "<щонайменше 32 символи>" --project Platform.AppHost
-dotnet user-secrets set "Parameters:auth-seed-password" "<пароль тестових користувачів, напр. Qpq!Demo2026>" --project Platform.AppHost
+dotnet user-secrets set "Parameters:auth-seed-password" "<пароль тестових користувачів: 8+ символів, велика й мала літера, цифра, спецсимвол>" --project Platform.AppHost
 dotnet user-secrets set "Parameters:identityserver-sql-password" "<пароль SQL Server IdentityServer>" --project Platform.AppHost
 dotnet user-secrets set "Parameters:identityserver-postman-secret" "<секрет клієнта postman>" --project Platform.AppHost
 dotnet user-secrets set "Parameters:identityserver-aggregator-secret" "<секрет клієнта aggregator_service>" --project Platform.AppHost
@@ -1438,7 +1438,7 @@ pulumi login --local                              # стан у ~/.pulumi, хм�
 pulumi stack init dev                             # passphrase шифрує секрети стека
 pulumi config set --secret adminPassword <значення keycloak-admin-password>
 pulumi config set --secret demoUserPassword <тимчасовий пароль тестових користувачів>
-pulumi preview                                    # 90 ресурсів: realm, профіль, ролі, resource servers, scopes, policies, permissions, clients, mappers, users
+pulumi preview                                    # 93 ресурси: realm, профіль, ролі, resource servers, scopes, policies, permissions, clients, mappers, users
 pulumi up
 pulumi stack output                               # RealmUrl, AdminConsoleUrl, ClientIds, ClientSecrets [secret]
 pulumi stack output ClientSecrets --show-secrets
