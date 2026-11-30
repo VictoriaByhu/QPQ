@@ -1,25 +1,30 @@
+# Requests need an access token of the matching user (see README, "Лаб. 09"): e.g. POST /auth/login
+# through the gateway, then paste the accessToken here. X-User-Id is no longer read from users.
 @host = http://localhost:5180
 @u1 = 3f2a9c10-6b1e-4d7a-9a51-0c8e5d2b7f01
+@token_u1 = paste-access-token-of-u1
 @u2 = 7c4d1e22-8a3f-4b6c-b0e9-5f1a2d3c4e02
+@token_u2 = paste-access-token-of-u2
 
 ###
 GET {{host}}/api/skills
+Authorization: Bearer {{token_u1}}
 
 ###
 GET {{host}}/api/swaps
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 
 ###
 GET {{host}}/api/swaps?role=Initiator&status=Pending&page=1&pageSize=10
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 
 ###
 GET {{host}}/api/swaps/1
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 
 ###
 POST {{host}}/api/swaps
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 Content-Type: application/json
 
 {
@@ -33,7 +38,7 @@ Content-Type: application/json
 
 ###
 POST {{host}}/api/swaps
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 Content-Type: application/json
 
 {
@@ -44,7 +49,7 @@ Content-Type: application/json
 
 ###
 PUT {{host}}/api/swaps/1/details
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 Content-Type: application/json
 
 {
@@ -55,15 +60,15 @@ Content-Type: application/json
 
 ###
 POST {{host}}/api/swaps/1/accept
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
 
 ###
 POST {{host}}/api/swaps/1/accept
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
 
 ###
 POST {{host}}/api/swaps/1/complete
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 Content-Type: application/json
 
 {
@@ -72,12 +77,12 @@ Content-Type: application/json
 
 ###
 GET {{host}}/api/swaps/1/history
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 
 ###
 GET {{host}}/api/swaps/9999
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 
 ###
 DELETE {{host}}/api/swaps/4
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}

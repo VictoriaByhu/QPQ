@@ -1,37 +1,42 @@
+# Requests need an access token of the matching user (see README, "Лаб. 09"): e.g. POST /auth/login
+# through the gateway, then paste the accessToken here. X-User-Id is no longer read from users.
 @host = http://localhost:5200
 @u1 = 3f2a9c10-6b1e-4d7a-9a51-0c8e5d2b7f01
+@token_u1 = paste-access-token-of-u1
 @u2 = 7c4d1e22-8a3f-4b6c-b0e9-5f1a2d3c4e02
+@token_u2 = paste-access-token-of-u2
 @u3 = b19e6a33-2c5d-47f8-8d14-9a0b3e6f5c03
+@token_u3 = paste-access-token-of-u3
 @conv1 = 670000000000000000000c01
 @conv2 = 670000000000000000000c02
 
 ###
 GET {{host}}/api/conversations
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
 
 ###
 GET {{host}}/api/conversations?swapStatus=Completed&page=1&pageSize=10
-X-User-Id: {{u3}}
+Authorization: Bearer {{token_u3}}
 
 ###
 GET {{host}}/api/conversations/{{conv1}}
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
 
 ###
 GET {{host}}/api/conversations/{{conv1}}/messages?page=1&pageSize=20
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
 
 ###
 GET {{host}}/api/conversations/{{conv1}}/messages?search=четвер
-X-User-Id: {{u3}}
+Authorization: Bearer {{token_u3}}
 
 ###
 GET {{host}}/api/conversations/{{conv2}}/attachments
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 
 ###
 POST {{host}}/api/conversations
-X-User-Id: {{u1}}
+Authorization: Bearer {{token_u1}}
 Content-Type: application/json
 
 {
@@ -42,7 +47,7 @@ Content-Type: application/json
 
 ###
 POST {{host}}/api/conversations
-X-User-Id: {{u3}}
+Authorization: Bearer {{token_u3}}
 Content-Type: application/json
 
 {
@@ -53,7 +58,7 @@ Content-Type: application/json
 
 ###
 POST {{host}}/api/conversations/{{conv1}}/messages/text
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
 Content-Type: application/json
 
 {
@@ -62,7 +67,7 @@ Content-Type: application/json
 
 ###
 POST {{host}}/api/conversations/{{conv1}}/attachments
-X-User-Id: {{u3}}
+Authorization: Bearer {{token_u3}}
 Content-Type: application/json
 
 {
@@ -74,7 +79,7 @@ Content-Type: application/json
 
 ###
 POST {{host}}/api/conversations/{{conv1}}/messages/file
-X-User-Id: {{u3}}
+Authorization: Bearer {{token_u3}}
 Content-Type: application/json
 
 {
@@ -84,7 +89,7 @@ Content-Type: application/json
 
 ###
 PUT {{host}}/api/messages/670000000000000000000a01
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
 If-Match: "0"
 Content-Type: application/json
 
@@ -94,12 +99,12 @@ Content-Type: application/json
 
 ###
 DELETE {{host}}/api/messages/670000000000000000000a02
-X-User-Id: {{u3}}
+Authorization: Bearer {{token_u3}}
 
 ###
 POST {{host}}/api/conversations/{{conv1}}/read
-X-User-Id: {{u3}}
+Authorization: Bearer {{token_u3}}
 
 ###
 GET {{host}}/api/conversations/ffffffffffffffffffffffff
-X-User-Id: {{u2}}
+Authorization: Bearer {{token_u2}}
