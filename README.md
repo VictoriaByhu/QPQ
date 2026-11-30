@@ -1547,3 +1547,108 @@ RPT `mark.manager` для `swaps-api`:
    - Папка 2 — IdentityServer.
    - Папка 3 — Keycloak: токен і три RPT для `kcUser`.
    - Папка 4 — матриця.
+
+## Лаб. 10 — Kubernetes
+
+Платформа розгортається в Kubernetes двома способами:
+- **Частина 1** — уся платформа через aspirate (Aspir8) з маніфесту AppHost;
+- **Частина 2** — `sessions-api` і `gateway` власними маніфестами з `deploy/k8s`.
+
+### Передумови
+
+- **Docker Desktop:** Settings → Kubernetes → Enable Kubernetes, провізіонування **Kubeadm**. У режимі kind кластер не бачить локально зібраних образів (`ErrImageNeverPull`), а kubeadm використовує образи Docker напряму, тож реєстр не потрібен. Docker потребує 8–10 ГБ RAM.
+- `kubectl config use-context docker-desktop`.
+- `dotnet tool install -g aspirate` (версія 9.1.0).
+
+### Частина 1 — aspirate
+
+aspirate 9.1 писався під Aspire 9. Для нашого Aspire 13 потрібні кілька кроків, і всі вони зібрані в `Platform.AppHost/aspirate.ps1`:
+
+```powershell
+cd Platform.AppHost
+.\aspirate.ps1 generate      # маніфест → підготовка → образи :lab10 → aspirate-output (-SkipBuild, якщо образи вже є)
+.\aspirate.ps1 apply         # ConfigMap зі скриптами Swaps + aspirate apply
+kubectl get pods,services
+.\aspirate.ps1 destroy
+```
+
+Пароль aspirate запитується щоразу й ніде не зберігається. Значення параметрів (паролі баз, ключ JWT, секрети клієнтів) скрипт бере з user-secrets AppHost, тобто з тих самих, що й для локального запуску.
+
+| Проблема | Рішення |
+|---|---|
+| Тип `annotated.string` (URI-кодовані паролі mongo/redis/rabbit, новий в Aspire 13) aspirate пропускає, і в рядках підключення лишаються `{…-uri-encoded.value}` | скрипт прибирає ці ресурси з маніфесту й підставляє звичайні значення (перевіряє, що паролі URI-безпечні), далі `aspirate generate -m` |
+| aspirate захищає лише `ConnectionStrings__*` і `MSSQL_SA_PASSWORD`; `Jwt__SigningKey`, `*_PASSWORD`, секрети клієнтів, `*_URI` з паролями опинилися б у ConfigMap відкритим текстом | скрипт переносить їх у `secretGenerator` з файлів `.<ресурс>.extra.secrets` і додає `secretRef` у workload |
+| `WithCreationScript` не потрапляє в маніфест, тож база `QPQ_Swaps` у кластері не створюється | Job `Platform.AppHost/k8s/swaps-db-init` запускає `sqlcmd` зі скриптами `db/p1`. ConfigMap `swaps-db-scripts` створюється командою з тих самих файлів (без копій SQL); kustomization aspirate-output посилається на `../k8s/swaps-db-init` |
+| gRPC Aggregator → сервіси йде по `https://`, а в кластері TLS немає | у publish-режимі AppHost додає сервісам ендпоінт `grpc` (порт 8081, Kestrel `Protocols=Http2`, тобто h2c), а Aggregator отримує `Grpc__Swaps=http://_grpc.swaps-api` (логічне ім'я; service discovery резолвить його в `swaps-api:8081`). Явний порт в URI service discovery ігнорує, тому `http://swaps-api:8081` пішов би на 8080 |
+| IdentityServer видає токени на `https://localhost:5005` | у publish-режимі `IssuerUri` і `Authority` дорівнюють `http://identityserver:8080`, і токен Client Credentials Aggregator працює в кластері |
+| Keycloak у publish-режимі запускається як `start` (продакшн: hostname + TLS) | для кластера `start-dev`. Realm `QpqRealm` у кластері не провізіонується, тож демо-токен видає Auth Service |
+
+Локально (`dotnet run --project Platform.AppHost`) нічого з цього не діє: зміни обмежені `ExecutionContext.IsPublishMode`.
+
+**Результат** — `Platform.AppHost/aspirate-output/`: Deployment/StatefulSet, Service і kustomization з ConfigMap для 8 проєктів (swaps-api, sessions-api, messages-api, payments-api, aggregator, gateway, auth-api, identityserver) та інфраструктури (sql, identityserver-sql, mongo, redis, messaging, keycloak).
+
+**Секрети в git не потрапляють:**
+- `**/.*.secrets` (і файли aspirate, і `.extra.secrets`) та `aspirate-state.json` ігноруються. У state aspirate значення `-pa` лежать відкритим текстом, тому state не комітиться.
+- Відновлення локально: повторний `.\aspirate.ps1 generate -SkipBuild` з тим самим паролем aspirate.
+
+**Перевірка.** Після `apply` усі 14 подів Running, Job `swaps-db-init` — Completed.
+- `auth-api`, `identityserver` і `sessions-api` по одному разу перезапускаються, поки SQL Server ще стартує.
+- Через `kubectl port-forward service/gateway 8080:8080` і `POST /auth/login`:
+  - без токена `/api/sessions` дає 401;
+  - з токеном user: `/api/sessions`, `/api/swaps`, `/api/conversations` — 200, `/payments` — 403 (admin — 200);
+  - `/api/aggregator/swaps/2/full` — 200 без warnings: gRPC h2c плюс токен IdentityServer у кластері.
+
+**Знайдені під час розгортання проблеми:**
+- **Кирилиця в seed Swaps.** У Windows PowerShell конвеєр `kubectl … -o yaml | kubectl apply -f -` перекодовував текст, і кирилиця ставала `?`. Тепер ConfigMap створюється напряму з файлів.
+- **Режим kind** Docker Desktop: див. передумови.
+
+### Частина 2 — ручні маніфести
+
+**Образи.** Обидва Dockerfile багатоетапні: спершу копіюються лише `.csproj` транзитивних проєктів і `restore` іде окремим шаром, далі `build`, `publish` і фінальний `aspnet:10.0` на порту 8080. Контекст збірки — корінь репо, зайве відсікає `.dockerignore`.
+
+```powershell
+docker build -t sessions-api:v1 -f Services/Sessions/Sessions.Api/Dockerfile .
+docker build -t gateway:v1 -f Platform.ApiGateway/Dockerfile .
+```
+
+**Розгортання.** Секрети створюються командами `kubectl create secret`, далі `kubectl apply -f`. Порядок команд і всі перевірки — у [deploy/k8s/README.md](deploy/k8s/README.md).
+- Deployment-и мають `replicas: 2`, `imagePullPolicy: IfNotPresent`, `envFrom` (ConfigMap + Secret).
+- Probes:
+  - `startupProbe` і `livenessProbe` — `/health/live`, тобто лише процес;
+  - `readinessProbe` — `/health/ready`: SQL Server, RabbitMQ (Degraded → 200).
+- Service-и: `ClusterIP`, `80 → 8080`.
+- Gateway знаходить sessions-api за DNS-іменем через `services__sessions-api__http__0=http://sessions-api` з `gateway-config`.
+- Для sessions-api поруч розгортаються мінімальні SQL Server (PVC) і RabbitMQ.
+
+**Токен для ручного Gateway.** Auth Service у ручному розгортанні немає. Токен видає локальний AppHost (`POST https://localhost:7265/auth/login`). У `gateway-secrets` і `sessions-secrets` лежить той самий `Jwt__SigningKey`, тож кластер такий токен приймає.
+
+**Сценарії (перевірено):**
+
+| Сценарій | Результат |
+|---|---|
+| `kubectl get pods,services` | по 2 поди `sessions-api` і `gateway` `Running 1/1`, Service-и `sessions-api`, `gateway` (80/TCP) |
+| запит через `kubectl port-forward service/gateway 8080:80` | без токена 401; з токеном `/api/sessions` і `/api/accepted-swaps` — 200 з даними |
+| `kubectl delete pod <sessions-api-…>` | Deployment одразу створює нову репліку, яка за кілька секунд стає Ready |
+| `kubectl scale deploy/sql-server --replicas=0` | обидва поди `Running`, але `0/1`; `Readiness probe failed: … statuscode: 503`; `RESTARTS` не росте |
+| SQL знову `--replicas=1` | поди самі стають `1/1` (дані в PVC) |
+| зміна `gateway-config` | у запущеному поді змінної немає; після `kubectl rollout restart deploy/gateway` вона є |
+| `kubectl get secret gateway-secrets -o yaml` | значення лише в Base64 |
+
+Під час першого старту дві репліки sessions-api одночасно застосовують міграції EF, і одна з них може впасти на «Database 'QPQ_SessionsEf' already exists». Після рестарту вона проходить.
+
+Для sessions-api використано `ASPNETCORE_ENVIRONMENT=Staging`, бо в Production сервіс не сідить демо-дані. Gateway працює в Production.
+
+### Згенеровані й ручні маніфести
+
+| | aspirate (`Platform.AppHost/aspirate-output`) | ручні (`deploy/k8s`) |
+|---|---|---|
+| Охоплення | уся платформа з AppHost, разом з інфраструктурою | лише sessions-api і gateway (+ мінімальні SQL і RabbitMQ) |
+| Формат | kustomize: Deployment/StatefulSet + Service на ресурс, `configMapGenerator`/`secretGenerator` | звичайні YAML для `kubectl apply -f` |
+| Репліки | 1, `strategy: Recreate`, `minReadySeconds: 60` | 2, RollingUpdate за замовчуванням |
+| Probes | немає (`WithHttpHealthCheck` у маніфест не потрапляє) | startup/liveness/readiness на `/health/live`, `/health/ready` |
+| Ресурси | не задані | `requests`/`limits` |
+| Порти Service | `8080`/`8443` (+ `grpc` 8081) | `80 → 8080` |
+| Конфігурація | env з маніфесту Aspire (service discovery, рядки підключення) | ConfigMap `gateway-config`/`sessions-config` + Secret-и з команд |
+| Секрети | зашифрований state aspirate + файли `.secrets` при apply; без доопрацювання частина опинилася б у ConfigMap | лише `kubectl create secret` |
+| Бази та схеми | StatefulSet-и з PVC; схему Swaps створює Job | SQL з PVC, схему Sessions створюють міграції |
+| Відтворюваність | одна команда з AppHost, але залежить від сумісності aspirate з версією Aspire | повний контроль, але кожну зміну треба вносити вручну |
