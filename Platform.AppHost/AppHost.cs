@@ -48,13 +48,26 @@ var identityServer = builder.AddProject<Projects.Platform_IdentityServer>("ident
     .WithEnvironment("Clients__Aggregator__Secret", aggregatorClientSecret)
     .WithEnvironment("Seed__Password", authSeedPassword)
     .WithHttpHealthCheck("/health");
-var identityServerUrl = identityServer.GetEndpoint("https");
+
+// Kubernetes (publish mode) has no TLS between pods: IdentityServer is reached and issues tokens over plain HTTP there.
+var isPublish = builder.ExecutionContext.IsPublishMode;
+var identityServerUrl = identityServer.GetEndpoint(isPublish ? "http" : "https");
+if (isPublish)
+    identityServer.WithEnvironment("IdentityServer__IssuerUri", identityServerUrl);
 
 // Keycloak (realm QpqRealm, provisioned by infra/keycloak with Pulumi). Admin password is a secret parameter;
 // the data volume keeps the realm between runs.
 var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", secret: true);
 var keycloak = builder.AddKeycloak("keycloak", 8080, adminPassword: keycloakAdminPassword)
     .WithDataVolume();
+
+// Published, Keycloak would run "start" (production), which needs a hostname and TLS; the cluster demo runs it in dev mode.
+if (isPublish)
+    keycloak.WithArgs(context =>
+    {
+        context.Args.Clear();
+        context.Args.Add("start-dev");
+    });
 
 // WithHttpHealthCheck makes the dashboard show real health and makes WaitFor wait for Healthy, not just a started process.
 // /health answers 200 for Healthy and Degraded, so a stopped Redis does not hold back the services that depend on it.
@@ -87,6 +100,17 @@ var messages = builder.AddProject<Projects.Messages_WebApi>("messages-api")
     .WithReference(keycloak).WaitFor(keycloak)
     .WithHttpHealthCheck("/health");
 
+// In Kubernetes gRPC runs as h2c on a separate HTTP/2-only port 8081; port 8080 keeps HTTP/1.1 + HTTP/2 for REST
+// and probes. Locally nothing changes: gRPC goes over the https endpoints.
+if (isPublish)
+{
+    foreach (var grpcService in new[] { swaps, sessions, messages })
+        grpcService.WithHttpEndpoint(targetPort: 8081, name: "grpc")
+            .WithEnvironment("Kestrel__Endpoints__http__Url", "http://+:8080")
+            .WithEnvironment("Kestrel__Endpoints__grpc__Url", "http://+:8081")
+            .WithEnvironment("Kestrel__Endpoints__grpc__Protocols", "Http2");
+}
+
 // Demo payments service with stubs; admin only.
 var payments = builder.AddProject<Projects.Payments_Api>("payments-api")
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
@@ -105,6 +129,13 @@ var aggregator = builder.AddProject<Projects.Platform_Aggregator>("aggregator")
     .WithReference(keycloak).WaitFor(keycloak)
     .WithEnvironment("IdentityServer__ClientSecret", aggregatorClientSecret)
     .WithHttpHealthCheck("/health");
+
+// Logical names of the services' "grpc" endpoints; service discovery resolves them to http://<service>:8081.
+if (isPublish)
+    aggregator
+        .WithEnvironment("Grpc__Swaps", "http://_grpc.swaps-api")
+        .WithEnvironment("Grpc__Sessions", "http://_grpc.sessions-api")
+        .WithEnvironment("Grpc__Messages", "http://_grpc.messages-api");
 
 builder.AddProject<Projects.Platform_ApiGateway>("gateway")
     .WithHttpEndpoint(port: 5000, name: "public")
