@@ -48,7 +48,10 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
     .AddAuthServiceJwtBearer(
         issuer: "qpq-auth-service",
         audience: "qpq-platform",
-        signingKey: builder.Configuration["Jwt:SigningKey"]);
+        signingKey: builder.Configuration["Jwt:SigningKey"])
+    .AddIdentityServerJwtBearer(
+        authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
+        audience: "messages_api");
 
 // Authorization: one policy per permission ([RequirePermission]) and the IdentityServer scope policies.
 builder.Services.AddAuthorization(options =>
@@ -96,6 +99,37 @@ builder.Services.AddSwaggerGen(options =>
             Array.Empty<string>()
         }
     });
+    // Swagger UI signs in at IdentityServer: Authorization Code with PKCE, public client "swagger".
+    var swaggerAuthority = builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005";
+    options.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.OAuth2,
+        Flows = new OpenApiOAuthFlows
+        {
+            AuthorizationCode = new OpenApiOAuthFlow
+            {
+                AuthorizationUrl = new Uri($"{swaggerAuthority}/connect/authorize"),
+                TokenUrl = new Uri($"{swaggerAuthority}/connect/token"),
+                Scopes = new Dictionary<string, string>
+                {
+                    ["openid"] = "User id",
+                    ["profile"] = "User profile",
+                    ["messages.read"] = "Read",
+                    ["messages.write"] = "Change"
+                }
+            }
+        }
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "oauth2" }
+            },
+            ["openid", "profile", "messages.read", "messages.write"]
+        }
+    });
 });
 
 var app = builder.Build();
@@ -107,7 +141,12 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(ui =>
+    {
+        ui.OAuthClientId("swagger");
+        ui.OAuthUsePkce();
+        ui.OAuthScopes("openid", "profile", "messages.read", "messages.write");
+    });
 }
 
 app.UseAuthentication();

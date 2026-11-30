@@ -16,7 +16,10 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
     .AddAuthServiceJwtBearer(
         issuer: "qpq-auth-service",
         audience: "qpq-platform",
-        signingKey: builder.Configuration["Jwt:SigningKey"]);
+        signingKey: builder.Configuration["Jwt:SigningKey"])
+    .AddIdentityServerJwtBearer(
+        authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
+        audience: "payments_api");
 
 // Authorization: payments:read, payments:process, payments:refund, granted to admin only.
 builder.Services.AddAuthorization(options =>
@@ -53,6 +56,37 @@ builder.Services.AddSwaggerGen(options =>
             Array.Empty<string>()
         }
     });
+    // Swagger UI signs in at IdentityServer: Authorization Code with PKCE, public client "swagger".
+    var swaggerAuthority = builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005";
+    options.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.OAuth2,
+        Flows = new OpenApiOAuthFlows
+        {
+            AuthorizationCode = new OpenApiOAuthFlow
+            {
+                AuthorizationUrl = new Uri($"{swaggerAuthority}/connect/authorize"),
+                TokenUrl = new Uri($"{swaggerAuthority}/connect/token"),
+                Scopes = new Dictionary<string, string>
+                {
+                    ["openid"] = "User id",
+                    ["profile"] = "User profile",
+                    ["payments.read"] = "Read",
+                    ["payments.write"] = "Change"
+                }
+            }
+        }
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "oauth2" }
+            },
+            ["openid", "profile", "payments.read", "payments.write"]
+        }
+    });
     options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml"));
 });
 
@@ -65,7 +99,12 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(ui =>
+    {
+        ui.OAuthClientId("swagger");
+        ui.OAuthUsePkce();
+        ui.OAuthScopes("openid", "profile", "payments.read", "payments.write");
+    });
 }
 
 app.UseAuthentication();
