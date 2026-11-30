@@ -1,8 +1,9 @@
+using Platform.Security;
 using Serilog.Context;
-using Sessions.Api.Services;
 
 namespace Sessions.Api.Middleware;
 
+/// <summary>Adds CorrelationId, UserId and RequestPath to the log context. Runs after authentication, so the user is known.</summary>
 public sealed class LogContextMiddleware(RequestDelegate next)
 {
     public const string CorrelationIdHeader = "X-Correlation-Id";
@@ -14,10 +15,7 @@ public sealed class LogContextMiddleware(RequestDelegate next)
             correlationId = context.TraceIdentifier;
         context.Response.Headers[CorrelationIdHeader] = correlationId;
 
-        var userId = context.User.FindFirst("sub")?.Value
-                     ?? context.Request.Headers[HttpContextCurrentUser.UserIdHeader].FirstOrDefault();
-        if (!Guid.TryParse(userId, out _))
-            userId = "anonymous";
+        var userId = ForwardedUser.Find(context)?.ToString("D") ?? "anonymous";
 
         using (LogContext.PushProperty("CorrelationId", correlationId))
         using (LogContext.PushProperty("UserId", userId))
