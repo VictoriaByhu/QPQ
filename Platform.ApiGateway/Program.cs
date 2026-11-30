@@ -14,7 +14,10 @@ builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
     .AddAuthServiceJwtBearer(
         issuer: "qpq-auth-service",
         audience: "qpq-platform",
-        signingKey: builder.Configuration["Jwt:SigningKey"]);
+        signingKey: builder.Configuration["Jwt:SigningKey"])
+    .AddIdentityServerJwtBearer(
+        authority: builder.Configuration["IdentityServer:Authority"] ?? "https://localhost:5005",
+        audience: ["swaps_api", "sessions_api", "messages_api", "payments_api"]);
 builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails();
 
