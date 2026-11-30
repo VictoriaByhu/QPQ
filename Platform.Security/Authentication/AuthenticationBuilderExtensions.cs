@@ -42,6 +42,22 @@ public static class AuthenticationBuilderExtensions
             };
         });
 
+    /// <summary>
+    /// IdentityServer tokens: signing keys and issuer from the discovery document of <paramref name="authority"/>;
+    /// the audience is the API resource name (e.g. <c>swaps_api</c>). Several audiences suit the gateway and the aggregator.
+    /// </summary>
+    public static AuthenticationBuilder AddIdentityServerJwtBearer(
+        this AuthenticationBuilder builder, string authority, params string[] audience)
+        => builder.AddJwtBearer(SecuritySchemes.IdentityServer, options =>
+        {
+            options.Authority = authority;
+            options.RequireHttpsMetadata = authority.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            options.TokenValidationParameters.ValidateAudience = true;
+            options.TokenValidationParameters.ValidAudiences = audience;
+            options.TokenValidationParameters.ValidTypes = ["at+jwt"];
+            options.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
+        });
+
     public static SymmetricSecurityKey CreateSigningKey(string? signingKey)
     {
         if (string.IsNullOrWhiteSpace(signingKey))
