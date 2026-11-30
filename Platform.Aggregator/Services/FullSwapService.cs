@@ -5,6 +5,7 @@ using Platform.Aggregator.Caching;
 using Platform.Aggregator.Clients;
 using Platform.Aggregator.Dtos;
 using Platform.Aggregator.Resilience;
+using Platform.Security;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
 using Sessions.Grpc;
@@ -64,11 +65,9 @@ public sealed class FullSwapService(
         return result;
     }
 
+    // The caller is the user of the access token the gateway passed on.
     private Guid? GetCallerId()
-    {
-        var header = httpContextAccessor.HttpContext?.Request.Headers[UserIdForwardingHandler.HeaderName].FirstOrDefault();
-        return Guid.TryParse(header, out var userId) && userId != Guid.Empty ? userId : null;
-    }
+        => httpContextAccessor.HttpContext is { } context ? ForwardedUser.Find(context) : null;
 
     private async Task<SwapDto?> GetSwapAsync(int swapId, CancellationToken ct)
     {
@@ -119,8 +118,7 @@ public sealed class FullSwapService(
     private string ResolveParticipant(SwapDto swap)
     {
         var context = httpContextAccessor.HttpContext;
-        var callerHeader = context?.Request.Headers[UserIdForwardingHandler.HeaderName].FirstOrDefault();
-        var participantId = Guid.TryParse(callerHeader, out var callerId)
+        var participantId = GetCallerId() is { } callerId
                             && (callerId == swap.InitiatorId || callerId == swap.PartnerId)
             ? callerId
             : swap.InitiatorId;

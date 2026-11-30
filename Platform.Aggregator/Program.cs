@@ -6,6 +6,7 @@ using Platform.Aggregator.Clients;
 using Platform.Aggregator.HealthChecks;
 using Platform.Aggregator.Resilience;
 using Platform.Aggregator.Services;
+using Platform.Security.Authentication;
 using Platform.ServiceDefaults;
 using Sessions.Grpc;
 using Swaps.Grpc;
@@ -21,6 +22,16 @@ builder.Services.AddAggregatorHealthChecks(redisConnectionString);
 
 builder.Services.AddSingleton<AggregatorCacheMetrics>();
 builder.Services.AddSingleton<FullSwapCache>();
+
+// Incoming: the user's access token, passed on by the gateway. The aggregator only needs to know who the user is;
+// each service checks its own permission on the downstream call.
+builder.Services.AddAuthentication(SecuritySchemes.MultiIssuer)
+    .AddIssuerSelector()
+    .AddAuthServiceJwtBearer(
+        issuer: "qpq-auth-service",
+        audience: "qpq-platform",
+        signingKey: builder.Configuration["Jwt:SigningKey"]);
+builder.Services.AddAuthorization();
 
 builder.Services.AddTransient<UserIdForwardingHandler>();
 
@@ -59,6 +70,9 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapDefaultEndpoints();
