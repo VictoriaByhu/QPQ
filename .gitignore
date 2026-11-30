@@ -362,3 +362,6 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
+
+# Mock email outbox of Auth.Api
+Services/Auth/Auth.Api/App_Data/
