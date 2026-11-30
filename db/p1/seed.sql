@@ -30,7 +30,8 @@ USING (VALUES
     (2, @U2, @U3, N'Accepted',  @U2),
     (3, @U3, @U1, N'Completed', @U3),
     (4, @U4, @U1, N'Rejected',  @U4),
-    (5, @U2, @U4, N'Cancelled', @U2)
+    (5, @U2, @U4, N'Cancelled', @U2),
+    (6, @U2, @U3, N'Pending',   @U2)
 ) AS s (Id, InitiatorId, PartnerId, Status, CreatedBy)
 ON t.Id = s.Id
 WHEN NOT MATCHED THEN
@@ -45,7 +46,8 @@ USING (VALUES
     (2, N'Обмін англійської на гітару',                         N'Чернівці, центр',      CAST('2026-10-22T17:00:00' AS DATETIME2), 90),
     (3, N'Макет у Figma в обмін на консультацію з C#',          N'Онлайн (Zoom)',        CAST('2026-10-05T19:00:00' AS DATETIME2), 120),
     (4, N'Фотосесія в обмін на допомогу з кодом',               N'Чернівці, парк',       CAST('2026-10-25T12:00:00' AS DATETIME2), 60),
-    (5, N'Урок гітари в обмін на майстер-клас з випічки',       N'Чернівці',             CAST('2026-10-28T16:00:00' AS DATETIME2), 90)
+    (5, N'Урок гітари в обмін на майстер-клас з випічки',       N'Чернівці',             CAST('2026-10-28T16:00:00' AS DATETIME2), 90),
+    (6, N'Гітара в обмін на фотосесію',                         N'Чернівці, парк',       CAST('2026-12-12T15:00:00' AS DATETIME2), 60)
 ) AS s (SwapId, Message, Location, ProposedDate, DurationMinutes)
 ON t.SwapId = s.SwapId
 WHEN NOT MATCHED THEN
@@ -59,7 +61,8 @@ USING (VALUES
     (2, 2, N'Offered'), (2, 3, N'Requested'),
     (3, 4, N'Offered'), (3, 1, N'Requested'),
     (4, 5, N'Offered'), (4, 1, N'Requested'),
-    (5, 3, N'Offered'), (5, 6, N'Requested')
+    (5, 3, N'Offered'), (5, 6, N'Requested'),
+    (6, 3, N'Offered'), (6, 5, N'Requested')
 ) AS s (SwapId, SkillId, Role)
 ON t.SwapId = s.SwapId AND t.SkillId = s.SkillId AND t.Role = s.Role
 WHEN NOT MATCHED THEN
@@ -82,7 +85,8 @@ USING (VALUES
     (4, NULL,        N'Pending',   @U4, N'Swap created'),
     (4, N'Pending',  N'Rejected',  @U1, N'No time'),
     (5, NULL,        N'Pending',   @U2, N'Swap created'),
-    (5, N'Pending',  N'Cancelled', @U2, N'Plans changed')
+    (5, N'Pending',  N'Cancelled', @U2, N'Plans changed'),
+    (6, NULL,        N'Pending',   @U2, N'Swap created')
 ) AS s (SwapId, OldStatus, NewStatus, ChangedByUserId, Comment)
 ON t.SwapId = s.SwapId AND t.NewStatus = s.NewStatus
 WHEN NOT MATCHED THEN
