@@ -1,0 +1,10 @@
+name: qpq-keycloak
+runtime: dotnet
+description: Keycloak realm QpqRealm of the QPQ swaps subdomain (resource servers, roles, permissions, clients, users)
+config:
+  qpq-keycloak:keycloakUrl:
+    type: string
+    default: http://localhost:8080
+  qpq-keycloak:adminUsername:
+    type: string
+    default: admin

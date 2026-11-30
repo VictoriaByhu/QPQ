@@ -1,0 +1,4 @@
+# Stack settings hold the (encrypted) admin and user passwords; local state lives outside the repo.
+Pulumi.*.yaml
+bin/
+obj/
