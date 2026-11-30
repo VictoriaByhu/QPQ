@@ -1,0 +1,383 @@
+{
+  "info": {
+    "_postman_id": "8d1b6c3e-2a4f-4e8b-9c71-5a0d3e2f9b09",
+    "name": "QPQ Lab09 — authentication and authorization",
+    "description": "Auth Service (ASP.NET Identity + JWT), Duende IdentityServer and Keycloak (RPT) against the QPQ swaps subdomain. Select the environment 'QPQ Lab09 (local)' and fill in the secret values from user-secrets / pulumi stack output. Requests go through the gateway (https://localhost:7265); the refresh cookie is Secure, so use the https address.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Auth Service",
+      "item": [
+        {
+          "name": "Register",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('201 Created', () => pm.response.to.have.status(201));",
+            "pm.environment.set('verifyUserId', pm.response.json().userId);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{registerEmail}}\",\n  \"password\": \"{{registerPassword}}\",\n  \"displayName\": \"New User\"\n}" },
+            "url": "{{gateway}}/auth/register"
+          }
+        },
+        {
+          "name": "Login before verification (403)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"login\": \"{{registerEmail}}\",\n  \"password\": \"{{registerPassword}}\"\n}" },
+            "url": "{{gateway}}/auth/login"
+          }
+        },
+        {
+          "name": "Verify email (token from App_Data/mails)",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/auth/verify-email?userId={{verifyUserId}}&token={{verifyToken}}"
+          }
+        },
+        {
+          "name": "Resend verification",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{registerEmail}}\"\n}" },
+            "url": "{{gateway}}/auth/resend-verification"
+          }
+        },
+        {
+          "name": "Login (access token + refresh cookie)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "pm.environment.set('accessToken', body.accessToken);",
+            "pm.environment.set('userId', body.user.id);",
+            "pm.test('refresh cookie set', () => pm.expect(pm.cookies.has('qpq_refresh_token')).to.be.true);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"login\": \"{{authUser}}\",\n  \"password\": \"{{authPassword}}\"\n}" },
+            "url": "{{gateway}}/auth/login"
+          }
+        },
+        {
+          "name": "Refresh token (rotation)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "pm.environment.set('accessToken', pm.response.json().accessToken);"
+          ] } }],
+          "request": { "method": "POST", "url": "{{gateway}}/auth/refresh-token" }
+        },
+        {
+          "name": "Change password",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"currentPassword\": \"{{authPassword}}\",\n  \"newPassword\": \"Change!Pass3\"\n}" },
+            "url": "{{gateway}}/auth/change-password"
+          }
+        },
+        {
+          "name": "Forgot password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{registerEmail}}\"\n}" },
+            "url": "{{gateway}}/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Reset password (token from App_Data/mails)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{registerEmail}}\",\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"Reset!Pass2\"\n}" },
+            "url": "{{gateway}}/auth/reset-password"
+          }
+        },
+        {
+          "name": "Revoke token (cookie)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "POST",
+            "url": "{{gateway}}/auth/revoke-token"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "POST",
+            "url": "{{gateway}}/auth/logout"
+          }
+        },
+        {
+          "name": "Users (admin only)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway}}/users"
+          }
+        },
+        {
+          "name": "User by id (owner or admin)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway}}/users/{{userId}}"
+          }
+        },
+        {
+          "name": "Update user (owner or admin)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"displayName\": \"Alice Admin\",\n  \"phoneNumber\": null\n}" },
+            "url": "{{gateway}}/users/{{userId}}"
+          }
+        },
+        {
+          "name": "Refresh tokens of user",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway}}/users/{{userId}}/refresh-tokens"
+          }
+        },
+        {
+          "name": "Roles of user",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway}}/users/{{userId}}/roles"
+          }
+        },
+        {
+          "name": "Add role (admin)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"role\": \"Manager\"\n}" },
+            "url": "{{gateway}}/users/{{verifyUserId}}/roles"
+          }
+        },
+        {
+          "name": "Remove role (admin)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "DELETE",
+            "url": "{{gateway}}/users/{{verifyUserId}}/roles/Manager"
+          }
+        },
+        {
+          "name": "Delete user (admin)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "DELETE",
+            "url": "{{gateway}}/users/{{verifyUserId}}"
+          }
+        },
+        {
+          "name": "Swaps with Auth Service token",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{gateway}}/api/swaps"
+          }
+        },
+        {
+          "name": "Swaps without token (401)",
+          "request": { "method": "GET", "url": "{{gateway}}/api/swaps" }
+        }
+      ]
+    },
+    {
+      "name": "2. IdentityServer",
+      "item": [
+        {
+          "name": "Client Credentials (aggregator_service)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const token = pm.response.json().access_token;",
+            "pm.environment.set('ccToken', token);",
+            "const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
+            "pm.test('no sub in a client credentials token', () => pm.expect(payload.sub).to.be.undefined);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": { "mode": "urlencoded", "urlencoded": [
+              { "key": "grant_type", "value": "client_credentials" },
+              { "key": "client_id", "value": "aggregator_service" },
+              { "key": "client_secret", "value": "{{isAggregatorSecret}}" },
+              { "key": "scope", "value": "swaps.read sessions.read messages.read" }
+            ] },
+            "url": "{{identityServer}}/connect/token"
+          }
+        },
+        {
+          "name": "Service token + X-User-Id (as the aggregator)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ccToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [{ "key": "X-User-Id", "value": "b19e6a33-2c5d-47f8-8d14-9a0b3e6f5c03" }],
+            "url": "{{gateway}}/api/swaps"
+          }
+        },
+        {
+          "name": "Authorization Code (postman) — use 'Get New Access Token'",
+          "request": {
+            "auth": { "type": "oauth2", "oauth2": [
+              { "key": "grant_type", "value": "authorization_code", "type": "string" },
+              { "key": "authUrl", "value": "{{identityServer}}/connect/authorize", "type": "string" },
+              { "key": "accessTokenUrl", "value": "{{identityServer}}/connect/token", "type": "string" },
+              { "key": "clientId", "value": "postman", "type": "string" },
+              { "key": "clientSecret", "value": "{{isPostmanSecret}}", "type": "string" },
+              { "key": "scope", "value": "openid profile swaps.read swaps.write sessions.read sessions.write messages.read messages.write offline_access", "type": "string" },
+              { "key": "redirect_uri", "value": "https://oauth.pstmn.io/v1/callback", "type": "string" },
+              { "key": "useBrowser", "value": true, "type": "boolean" },
+              { "key": "tokenName", "value": "identityserver", "type": "string" },
+              { "key": "addTokenTo", "value": "header", "type": "string" }
+            ] },
+            "method": "GET",
+            "url": "{{gateway}}/api/swaps"
+          }
+        },
+        {
+          "name": "swagger client without PKCE (rejected)",
+          "request": {
+            "method": "GET",
+            "url": "{{identityServer}}/connect/authorize?client_id=swagger&response_type=code&scope=openid%20swaps.read&redirect_uri=https%3A%2F%2Flocalhost%3A7180%2Fswagger%2Foauth2-redirect.html"
+          }
+        },
+        {
+          "name": "Discovery document",
+          "request": { "method": "GET", "url": "{{identityServer}}/.well-known/openid-configuration" }
+        }
+      ]
+    },
+    {
+      "name": "3. Keycloak",
+      "item": [
+        {
+          "name": "Token of kcUser (qpq.postman, password grant)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "pm.environment.set('kcAccessToken', pm.response.json().access_token);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": { "mode": "urlencoded", "urlencoded": [
+              { "key": "grant_type", "value": "password" },
+              { "key": "client_id", "value": "qpq.postman" },
+              { "key": "client_secret", "value": "{{kcPostmanSecret}}" },
+              { "key": "username", "value": "{{kcUser}}" },
+              { "key": "password", "value": "{{kcPassword}}" },
+              { "key": "scope", "value": "openid" }
+            ] },
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        },
+        {
+          "name": "Authorization Code (qpq.postman) — use 'Get New Access Token'",
+          "request": {
+            "auth": { "type": "oauth2", "oauth2": [
+              { "key": "grant_type", "value": "authorization_code", "type": "string" },
+              { "key": "authUrl", "value": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/auth", "type": "string" },
+              { "key": "accessTokenUrl", "value": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token", "type": "string" },
+              { "key": "clientId", "value": "qpq.postman", "type": "string" },
+              { "key": "clientSecret", "value": "{{kcPostmanSecret}}", "type": "string" },
+              { "key": "scope", "value": "openid", "type": "string" },
+              { "key": "redirect_uri", "value": "https://oauth.pstmn.io/v1/callback", "type": "string" },
+              { "key": "useBrowser", "value": true, "type": "boolean" },
+              { "key": "tokenName", "value": "keycloak", "type": "string" },
+              { "key": "addTokenTo", "value": "header", "type": "string" }
+            ] },
+            "method": "GET",
+            "url": "{{gateway}}/api/conversations"
+          }
+        },
+        {
+          "name": "RPT for swaps-api",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "if (pm.response.code === 200) pm.environment.set('rptSwaps', pm.response.json().access_token);",
+            "else pm.environment.set('rptSwaps', pm.environment.get('kcAccessToken'));"
+          ] } }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{kcAccessToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": { "mode": "urlencoded", "urlencoded": [
+              { "key": "grant_type", "value": "urn:ietf:params:oauth:grant-type:uma-ticket" },
+              { "key": "audience", "value": "swaps-api" }
+            ] },
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        },
+        {
+          "name": "RPT for sessions-api",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "if (pm.response.code === 200) pm.environment.set('rptSessions', pm.response.json().access_token);",
+            "else pm.environment.set('rptSessions', pm.environment.get('kcAccessToken'));"
+          ] } }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{kcAccessToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": { "mode": "urlencoded", "urlencoded": [
+              { "key": "grant_type", "value": "urn:ietf:params:oauth:grant-type:uma-ticket" },
+              { "key": "audience", "value": "sessions-api" }
+            ] },
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        },
+        {
+          "name": "RPT for payments-api (403 for non-admins)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "if (pm.response.code === 200) pm.environment.set('rptPayments', pm.response.json().access_token);",
+            "else pm.environment.set('rptPayments', pm.environment.get('kcAccessToken'));"
+          ] } }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{kcAccessToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": { "mode": "urlencoded", "urlencoded": [
+              { "key": "grant_type", "value": "urn:ietf:params:oauth:grant-type:uma-ticket" },
+              { "key": "audience", "value": "payments-api" }
+            ] },
+            "url": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Matrix (Keycloak RPT of kcUser)",
+      "description": "Set kcUser (alice.admin, mark.manager, ulya.user, gina.guest), run folder 3, then this folder. 403 = no permission; any other code = the permission passed (404/409/400 come from the business rules).",
+      "item": [
+        { "name": "GET /api/swaps (swaps:read)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSwaps}}", "type": "string" }] }, "method": "GET", "url": "{{gateway}}/api/swaps" } },
+        { "name": "GET /api/skills (swaps:read)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSwaps}}", "type": "string" }] }, "method": "GET", "url": "{{gateway}}/api/skills" } },
+        { "name": "POST /api/swaps (swaps:create)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSwaps}}", "type": "string" }] }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"partnerId\": \"7c4d1e22-8a3f-4b6c-b0e9-5f1a2d3c4e02\",\n  \"offeredSkillId\": 1,\n  \"requestedSkillId\": 3,\n  \"message\": \"Postman check\"\n}" }, "url": "{{gateway}}/api/swaps" } },
+        { "name": "PUT /api/swaps/6/details (swaps:update)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSwaps}}", "type": "string" }] }, "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"message\": \"Гітара в обмін на фотосесію\",\n  \"location\": \"Чернівці, парк\",\n  \"proposedDate\": \"2026-12-12T15:00:00\",\n  \"durationMinutes\": 60\n}" }, "url": "{{gateway}}/api/swaps/6/details" } },
+        { "name": "DELETE /api/swaps/6 (swaps:delete)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSwaps}}", "type": "string" }] }, "method": "DELETE", "url": "{{gateway}}/api/swaps/6" } },
+        { "name": "POST /api/swaps/1/accept (swaps:approve)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSwaps}}", "type": "string" }] }, "method": "POST", "url": "{{gateway}}/api/swaps/1/accept" } },
+        { "name": "POST /api/swaps/1/reject (swaps:respond)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSwaps}}", "type": "string" }] }, "method": "POST", "url": "{{gateway}}/api/swaps/1/reject" } },
+        { "name": "GET /api/sessions (sessions:read)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSessions}}", "type": "string" }] }, "method": "GET", "url": "{{gateway}}/api/sessions" } },
+        { "name": "POST /api/sessions (sessions:create)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSessions}}", "type": "string" }] }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{}" }, "url": "{{gateway}}/api/sessions" } },
+        { "name": "POST /api/sessions/1/complete (sessions:publish)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSessions}}", "type": "string" }] }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{}" }, "url": "{{gateway}}/api/sessions/1/complete" } },
+        { "name": "DELETE /api/sessions/999999 (sessions:delete)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptSessions}}", "type": "string" }] }, "method": "DELETE", "url": "{{gateway}}/api/sessions/999999" } },
+        { "name": "GET /payments (payments:read)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptPayments}}", "type": "string" }] }, "method": "GET", "url": "{{gateway}}/payments" } },
+        { "name": "POST /payments/process (payments:process)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptPayments}}", "type": "string" }] }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"userId\": \"b19e6a33-2c5d-47f8-8d14-9a0b3e6f5c03\",\n  \"amount\": 100,\n  \"currency\": \"UAH\",\n  \"description\": \"Postman check\"\n}" }, "url": "{{gateway}}/payments/process" } },
+        { "name": "POST /payments/refund (payments:refund)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{rptPayments}}", "type": "string" }] }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"paymentId\": \"0b8c6f6e-5f2d-4c55-9a51-6e3f2a1d0001\",\n  \"reason\": \"Postman check\"\n}" }, "url": "{{gateway}}/payments/refund" } },
+        { "name": "GET /api/conversations (messages.read, realm role)", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{kcAccessToken}}", "type": "string" }] }, "method": "GET", "url": "{{gateway}}/api/conversations" } },
+        { "name": "GET /api/aggregator/swaps/2/full", "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{kcAccessToken}}", "type": "string" }] }, "method": "GET", "url": "{{gateway}}/api/aggregator/swaps/2/full" } }
+      ]
+    }
+  ]
+}
