@@ -17,9 +17,18 @@ builder.AddServiceDefaults();
 // The integration's own Redis check reports Unhealthy; ours reports Degraded, since Redis is only a cache.
 builder.AddRedisDistributedCache("redis", settings => settings.DisableHealthChecks = true);
 
+// gRPC addresses are logical service names. Locally they resolve through service discovery over TLS; in Kubernetes
+// there is no TLS, so the AppHost publishes Grpc__* = http://<service>:8081, the services' HTTP/2-only (h2c) port.
+var grpcAddresses = new Dictionary<string, string>
+{
+    ["swaps-api"] = builder.Configuration["Grpc:Swaps"] ?? "https://swaps-api",
+    ["sessions-api"] = builder.Configuration["Grpc:Sessions"] ?? "https://sessions-api",
+    ["messages-api"] = builder.Configuration["Grpc:Messages"] ?? "https://messages-api"
+};
+
 var redisConnectionString = builder.Configuration.GetConnectionString("redis")
     ?? throw new InvalidOperationException("Connection string 'redis' is missing");
-builder.Services.AddAggregatorHealthChecks(redisConnectionString);
+builder.Services.AddAggregatorHealthChecks(redisConnectionString, grpcAddresses);
 
 builder.Services.AddSingleton<AggregatorCacheMetrics>();
 builder.Services.AddSingleton<FullSwapCache>();
@@ -64,17 +73,17 @@ builder.Services.AddClientCredentialsTokenManagement()
 
 builder.Services.AddTransient<UserIdForwardingHandler>();
 
-builder.Services.AddGrpcClient<SwapsService.SwapsServiceClient>(o => o.Address = new Uri("https://swaps-api"))
+builder.Services.AddGrpcClient<SwapsService.SwapsServiceClient>(o => o.Address = new Uri(grpcAddresses["swaps-api"]))
     .AddClientCredentialsTokenHandler(identityServerClient)
     .AddHttpMessageHandler<UserIdForwardingHandler>()
     .WithResilience(ResiliencePolicies.Swaps)
     .WithGrpcRetry(ResiliencePolicies.Swaps);
-builder.Services.AddGrpcClient<SessionsService.SessionsServiceClient>(o => o.Address = new Uri("https://sessions-api"))
+builder.Services.AddGrpcClient<SessionsService.SessionsServiceClient>(o => o.Address = new Uri(grpcAddresses["sessions-api"]))
     .AddClientCredentialsTokenHandler(identityServerClient)
     .AddHttpMessageHandler<UserIdForwardingHandler>()
     .WithResilience(ResiliencePolicies.Sessions)
     .WithGrpcRetry(ResiliencePolicies.Sessions);
-builder.Services.AddGrpcClient<MessagesService.MessagesServiceClient>(o => o.Address = new Uri("https://messages-api"))
+builder.Services.AddGrpcClient<MessagesService.MessagesServiceClient>(o => o.Address = new Uri(grpcAddresses["messages-api"]))
     .AddClientCredentialsTokenHandler(identityServerClient)
     .AddHttpMessageHandler<UserIdForwardingHandler>()
     .WithResilience(ResiliencePolicies.Messages)
