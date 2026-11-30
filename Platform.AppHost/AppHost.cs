@@ -50,6 +50,12 @@ var identityServer = builder.AddProject<Projects.Platform_IdentityServer>("ident
     .WithHttpHealthCheck("/health");
 var identityServerUrl = identityServer.GetEndpoint("https");
 
+// Keycloak (realm QpqRealm, provisioned by infra/keycloak with Pulumi). Admin password is a secret parameter;
+// the data volume keeps the realm between runs.
+var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", secret: true);
+var keycloak = builder.AddKeycloak("keycloak", 8080, adminPassword: keycloakAdminPassword)
+    .WithDataVolume();
+
 // WithHttpHealthCheck makes the dashboard show real health and makes WaitFor wait for Healthy, not just a started process.
 // /health answers 200 for Healthy and Degraded, so a stopped Redis does not hold back the services that depend on it.
 // Every service validates Auth Service tokens, so each one gets the shared HMAC key.
@@ -60,6 +66,7 @@ var swaps = builder.AddProject<Projects.Swaps_Api>("swaps-api")
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithReference(identityServer).WaitFor(identityServer)
     .WithEnvironment("IdentityServer__Authority", identityServerUrl)
+    .WithReference(keycloak).WaitFor(keycloak)
     .WithHttpHealthCheck("/health");
 
 var sessions = builder.AddProject<Projects.Sessions_Api>("sessions-api")
@@ -68,6 +75,7 @@ var sessions = builder.AddProject<Projects.Sessions_Api>("sessions-api")
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithReference(identityServer).WaitFor(identityServer)
     .WithEnvironment("IdentityServer__Authority", identityServerUrl)
+    .WithReference(keycloak).WaitFor(keycloak)
     .WithHttpHealthCheck("/health");
 
 var messages = builder.AddProject<Projects.Messages_WebApi>("messages-api")
@@ -76,6 +84,7 @@ var messages = builder.AddProject<Projects.Messages_WebApi>("messages-api")
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithReference(identityServer).WaitFor(identityServer)
     .WithEnvironment("IdentityServer__Authority", identityServerUrl)
+    .WithReference(keycloak).WaitFor(keycloak)
     .WithHttpHealthCheck("/health");
 
 // Demo payments service with stubs; admin only.
@@ -83,6 +92,7 @@ var payments = builder.AddProject<Projects.Payments_Api>("payments-api")
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithReference(identityServer).WaitFor(identityServer)
     .WithEnvironment("IdentityServer__Authority", identityServerUrl)
+    .WithReference(keycloak).WaitFor(keycloak)
     .WithHttpHealthCheck("/health");
 
 var aggregator = builder.AddProject<Projects.Platform_Aggregator>("aggregator")
@@ -92,6 +102,7 @@ var aggregator = builder.AddProject<Projects.Platform_Aggregator>("aggregator")
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithReference(identityServer).WaitFor(identityServer)
     .WithEnvironment("IdentityServer__Authority", identityServerUrl)
+    .WithReference(keycloak).WaitFor(keycloak)
     .WithEnvironment("IdentityServer__ClientSecret", aggregatorClientSecret)
     .WithHttpHealthCheck("/health");
 
@@ -103,6 +114,7 @@ builder.AddProject<Projects.Platform_ApiGateway>("gateway")
     .WaitFor(aggregator).WaitFor(auth).WaitFor(payments)
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
     .WithEnvironment("IdentityServer__Authority", identityServerUrl)
+    .WithReference(keycloak).WaitFor(keycloak)
     .WithHttpHealthCheck("/health");
 
 builder.Build().Run();
