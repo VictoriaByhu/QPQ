@@ -1243,3 +1243,307 @@ curl -X POST http://localhost:5000/api/swaps/{id}/complete -H "X-User-Id: $U2" -
    - Зупиніть `sessions-api`, прийміть і завершіть кілька обмінів. Події накопичуються в `sessions.swaps-sync` (consumers = 0).
    - Після запуску `sessions-api` усі вони обробляються. Черга durable, повідомлення persistent, а в RabbitMQ є data volume, тож вони переживають і перезапуск брокера.
 7. **Trace.** Dashboard → Traces, запит `POST /api/swaps/{id}/accept`. Один trace містить publish і два process з SQL- і Mongo-spans.
+
+## Лаб. 09 — аутентифікація та авторизація
+
+Платформа приймає токени трьох видавців одночасно. Сервіси перевіряють дозволи однаково для будь-якого з них.
+
+| Підхід | Що це | Коли доречний |
+|---|---|---|
+| **Auth Service** (`Services/Auth/Auth.Api`) | ASP.NET Identity + власний JWT (HMAC-SHA256), refresh-токени з ротацією | власна реєстрація користувачів у продукті, повний контроль над потоками (email, reset, ролі) |
+| **Duende IdentityServer** (`Platform.IdentityServer`) | OAuth 2.0 / OpenID Connect сервер: clients, scopes, API resources у SQL Server | стандартні OAuth-потоки (Authorization Code, Client Credentials), service-to-service токени, Swagger з PKCE |
+| **Keycloak + Pulumi** (`infra/keycloak`) | готовий IdP з Authorization Services, конфігурація як код | централізоване керування ролями й дозволами (RPT), без власного коду IdP |
+
+### Схема
+
+```
+клієнт ──Bearer──► Gateway (YARP, :5000 / https :7265)
+                    │  валідує JWT (default / anonymous policy), Authorization іде далі
+                    ▼
+        swaps-api · sessions-api · messages-api · payments-api · aggregator
+                    │  policy scheme "Bearer": розбір iss без перевірки підпису →
+                    │    iss = qpq-auth-service      → схема AuthService (HMAC)
+                    │    iss містить /realms/        → схема Keycloak (AddKeycloakJwtBearer)
+                    │    інакше                      → схема IdentityServer (Authority + Audience)
+                    ▼
+        [RequirePermission("swaps:read")] → PermissionAuthorizationHandler
+           Keycloak:       authorization.permissions[*].scopes (RPT)
+           IdentityServer: scope → permission (swaps.read → swaps:read, swaps.write → create/update/delete/approve/respond)
+           Auth Service:   роль → permissions за матрицею
+```
+
+- **Спільний код** лежить у `Platform.Security`: схема вибору за `iss`, `PermissionRequirement`, `PermissionAuthorizationHandler`, `RequirePermissionAttribute`, `PermissionMatrix`, тестові користувачі.
+- **У `Program.cs` кожного сервісу видно:**
+  - налаштування трьох схем з явними значеннями: `issuer`/`audience` Auth Service; `Authority` + `audience: "swaps_api"`; `realm: "QpqRealm"` + `Audience = "swaps-api"`;
+  - `AddAuthorization` з permission-політиками;
+  - `AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>()`;
+  - `UseAuthentication()` / `UseAuthorization()`.
+- **Коди відповідей:** без токена — 401, без дозволу — 403 з `ProblemDetails`.
+- **Хто користувач.** `ICurrentUser` бере id з claim `user_id`, а якщо його немає, то з `sub`. Заголовок `X-User-Id` і gRPC-метадані `x-user-id` враховуються **лише** для service-токена (Client Credentials, без `sub`), тобто для Aggregator. Користувач підставити чужий id не може.
+- **Наслідок для прикладів із попередніх лаб.** Тепер вони потребують `Authorization: Bearer …` замість `X-User-Id`. Файли `.http` уже оновлено.
+
+### Секрети та параметри AppHost
+
+Усі значення задаються через user-secrets AppHost і в репозиторій не потрапляють:
+
+```
+dotnet user-secrets set "Parameters:jwt-signing-key" "<щонайменше 32 символи>" --project Platform.AppHost
+dotnet user-secrets set "Parameters:auth-seed-password" "<пароль тестових користувачів, напр. Qpq!Demo2026>" --project Platform.AppHost
+dotnet user-secrets set "Parameters:identityserver-sql-password" "<пароль SQL Server IdentityServer>" --project Platform.AppHost
+dotnet user-secrets set "Parameters:identityserver-postman-secret" "<секрет клієнта postman>" --project Platform.AppHost
+dotnet user-secrets set "Parameters:identityserver-aggregator-secret" "<секрет клієнта aggregator_service>" --project Platform.AppHost
+dotnet user-secrets set "Parameters:keycloak-admin-password" "<пароль admin Keycloak>" --project Platform.AppHost
+```
+
+Значення `secret` з методички можна використати як демо-секрет клієнта: це параметр, а не константа в коді.
+
+### Тестові користувачі
+
+Користувачі однакові в усіх трьох видавцях і мають ті самі GUID, що й seed-дані Swaps, Sessions і Messages. Тому демо працює на наявних обмінах.
+
+| Користувач | Роль | GUID (seed) |
+|---|---|---|
+| `alice.admin` | admin | `3f2a9c10-6b1e-4d7a-9a51-0c8e5d2b7f01` |
+| `mark.manager` | manager | `7c4d1e22-8a3f-4b6c-b0e9-5f1a2d3c4e02` |
+| `ulya.user` | user | `b19e6a33-2c5d-47f8-8d14-9a0b3e6f5c03` |
+| `gina.guest` | guest | `e8d05b44-9f7a-4c21-a6b3-1d2e4f7a8b04` |
+
+- **Auth Service та IdentityServer:** `Id` користувача дорівнює GUID; пароль задає `auth-seed-password`.
+- **Keycloak:** власний id (`sub`) задати не можна. Тому GUID лежить в атрибуті `user_id`, оголошеному в user profile realm, а mapper додає claim `user_id`. Mapper стоїть і на клієнтах `qpq.postman`/`qpq.swagger`, і на resource server-ах: RPT Keycloak будує з mapper-ів клієнта-аудиторії.
+
+У `db/p1/seed.sql` додано обмін **#6** (U2 → U3, Pending): обмін, який ініціював manager. Без нього PUT `/details` від manager на наявних даних неможливий. Рядок ідемпотентний (`MERGE`).
+
+`WithCreationScript` виконується лише при першому створенні бази, тому до наявного volume скрипт треба застосувати вручну:
+
+```
+docker cp db/p1/seed.sql <sql-контейнер>:/tmp/seed.sql
+docker exec <sql-контейнер> /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "<sql-password>" -i /tmp/seed.sql
+```
+
+Інший варіант — перестворити volume: зупинити AppHost, виконати `docker volume ls`, потім `docker volume rm <том sql>` і запустити AppHost знову.
+
+### Частина 1 — Auth Service (ASP.NET Identity + JWT)
+
+**Збереження.** База `QPQ_Identity` (рядок `IdentityDb`) у контейнері `sql`. Міграції в `Services/Auth/Auth.Api/Migrations/` застосовуються при старті. Ролі `Admin`, `Manager`, `User`, `Guest` і тестові користувачі створюються там само.
+
+**Налаштування Identity:**
+- пароль від 8 символів: цифра, мала й велика літера, спецсимвол;
+- lockout після 5 невдалих спроб на 15 хв;
+- `RequireConfirmedEmail = true`;
+- токени підтвердження email і reset живуть 2 год.
+
+**Access-токен:**
+- 15 хв, HMAC-SHA256, `iss = qpq-auth-service`, `aud = qpq-platform`;
+- claims `sub`, `unique_name`, `preferred_username`, `email`, `name`, `role`, `jti`.
+
+**Refresh-токен:**
+- 64 криптостійкі байти;
+- у таблиці `RefreshTokens` зберігається лише SHA-256 хеш, а також `CreatedAt`, `ExpiresAt` (7 днів), `RevokedAt`, `ReplacedByTokenHash`, `CreatedByIp`/`RevokedByIp`, `ReasonRevoked`;
+- видається в cookie `qpq_refresh_token`: HttpOnly, Secure, SameSite=Strict, Path=`/auth`. Access-токен приходить у тілі відповіді.
+
+**Rotation.** Кожен `/auth/refresh-token` відкликає пред'явлений токен і видає наступника. Якщо пред'явлено вже ротований токен, усі токени після нього в ланцюжку відкликаються (reuse detection) і відповідь — 401.
+
+**Mock email.** Лист пишеться в лог і в `Services/Auth/Auth.Api/App_Data/mails/*.txt`; ця тека в `.gitignore`. Посилання ведуть на Gateway `https://localhost:7265`.
+
+| Ендпоінт | Доступ | Примітка |
+|---|---|---|
+| `POST /auth/register` | анонімно | роль `User`, лист із посиланням підтвердження |
+| `GET/POST /auth/verify-email` | анонімно | `userId` + `token` |
+| `POST /auth/resend-verification` | анонімно | відповідь однакова для будь-якого email |
+| `POST /auth/login` | анонімно | email або логін; без підтвердження email → 403, lockout → 403 |
+| `POST /auth/refresh-token` | анонімно (cookie) | rotation + reuse detection |
+| `POST /auth/revoke-token` | автентифікований | власний токен або будь-який для admin |
+| `POST /auth/logout` | автентифікований | відкликає токен із cookie, видаляє cookie |
+| `POST /auth/forgot-password` | анонімно | не розкриває, чи існує email |
+| `POST /auth/reset-password` | анонімно | після reset відкликаються **всі** refresh-токени |
+| `POST /auth/change-password` | автентифікований | відкликає інші refresh-токени |
+| `GET /users` | Admin | |
+| `GET/PUT /users/{id}` | власник або Admin | `sub == id` або роль Admin |
+| `DELETE /users/{id}` | Admin | |
+| `GET /users/{id}/refresh-tokens` | власник або Admin | без значень токенів |
+| `GET /users/{id}/roles` | автентифікований | |
+| `POST /users/{id}/roles`, `DELETE /users/{id}/roles/{role}` | Admin | |
+
+**Gateway:**
+- маршрути `/auth/**` і `/users/**` ведуть на `auth-api`, `/payments/**` — на `payments-api`;
+- для публічних `/auth/*` (login, register, refresh-token, verify-email, resend-verification, forgot/reset-password) діє політика `anonymous`;
+- для решти маршрутів — `default`, тож без токена Gateway відповідає 401 ще до проксіювання.
+
+### Частина 2 — Duende IdentityServer
+
+**Розміщення:**
+- окремий контейнер `identityserver-sql` з власним паролем і data volume, база `QPQ_IdentityServer` (рядок `IdentityServerDb`);
+- сервер працює на **https://localhost:5005** (порт 5000 зайнятий Gateway);
+- Configuration store, operational store (гранти та ключі підпису) й ASP.NET Identity лежать в одній базі;
+- міграції трьох контекстів у `Platform.IdentityServer/Migrations/{IdentityServer/PersistedGrantDb, IdentityServer/ConfigurationDb, AspNetIdentity/ApplicationDb}` застосовуються при старті, після чого вміст `Config.cs` записується в configuration store.
+
+**UI.** Quickstart UI (login, consent, logout, grants, diagnostics) узято з шаблону `Duende.Templates` (`dotnet new duende-is-aspid`, наступник `isui`) без брендингу.
+
+**Ліцензія.** Без ключа IdentityServer працює в режимі розробки: для навчальних і некомерційних цілей підходить Community Edition. У лог при зупинці пишеться license summary.
+
+**Scopes і ресурси.** Scopes: `swaps.read/write`, `sessions.read/write`, `messages.read/write`, `payments.read/write`. ApiResources: `swaps_api`, `sessions_api`, `messages_api`, `payments_api`; назва ресурсу є audience токена. IdentityResources: `openid`, `profile`. Claim `role` теж іде в access-токен, бо дозволи `payments:*` за scope видаються лише ролі admin.
+
+| Client | Потік | Деталі |
+|---|---|---|
+| `postman` | Authorization Code | секрет `identityserver-postman-secret`, redirect `https://oauth.pstmn.io/v1/callback`, `AllowOfflineAccess` |
+| `aggregator_service` | Client Credentials | секрет `identityserver-aggregator-secret`, scopes `swaps.read sessions.read messages.read` |
+| `swagger` | Authorization Code + PKCE | public (`RequireClientSecret = false`, `RequirePkce = true`), redirect `/swagger/oauth2-redirect.html` на 7180/7190/7200/7220 |
+
+**Authorization Code у Postman.** Authorization → OAuth 2.0:
+- Grant type: Authorization Code;
+- Auth URL `https://localhost:5005/connect/authorize`, Token URL `https://localhost:5005/connect/token`;
+- Client ID `postman`, Client Secret — значення параметра;
+- Scope `openid profile swaps.read swaps.write offline_access`;
+- увімкнути «Authorize using browser».
+
+Далі Get New Access Token → вхід як `mark.manager`. Токен містить `sub` = GUID і `role`.
+
+**Client Credentials:**
+
+```
+curl -k -d "grant_type=client_credentials&client_id=aggregator_service&client_secret=<секрет>&scope=swaps.read sessions.read messages.read" https://localhost:5005/connect/token
+```
+
+У цьому токені немає `sub`, є `client_id` та `aud = [swaps_api, sessions_api, messages_api]`.
+
+**Aggregator** отримує такий токен через `Duende.AccessTokenManagement`:
+- `AddClientCredentialsTokenManagement()` реєструє клієнта;
+- `.AddClientCredentialsTokenHandler(...)` підключає токен до кожного gRPC-клієнта;
+- токен кешується й оновлюється до спливання;
+- користувача Aggregator передає в `x-user-id`.
+
+gRPC-сервіси вимагають `[RequirePermission("swaps:read")]` (у Messages — політику `messages.read`).
+
+**Swagger** кожного сервісу пропонує OAuth2 (Authorization Code + PKCE через клієнт `swagger`) і звичайний Bearer.
+
+### Частина 3 — Keycloak + Pulumi
+
+AppHost викликає `AddKeycloak("keycloak", 8080, adminPassword)` з `WithDataVolume()`. Сервіси й Gateway мають `.WithReference(keycloak).WaitFor(keycloak)` і реєструють `AddKeycloakJwtBearer(serviceName: "keycloak", realm: "QpqRealm", …)` з audience свого API.
+
+Realm описано кодом у `infra/keycloak` (Pulumi, C#, пакет `Pulumi.Keycloak`). Код розкладено по файлах:
+
+| Файл | Що описує |
+|---|---|
+| `Realm.cs` | realm `QpqRealm` (реєстрація, reset password, remember me, теми, політика паролів), user profile з `user_id` |
+| `Roles.cs` | realm-ролі `admin`, `manager`, `user`, `guest` з `PermissionMatrix` |
+| `ResourceServers.cs` | `swaps-api`, `sessions-api`, `payments-api` з увімкненою Authorization: усі scopes (`ClientAuthorizationScope`), resource на кожен API, role policy на кожну роль, scope-permission на кожен scope з політиками **рівно тих ролей, яким матриця дає цей scope**; client-роль `reader` і composite realm-роль `service-reader` для service account; `messages-api` — клієнт лише для audience |
+| `Clients.cs` | фабрика (extension-методи): `AuthorizationCodeClient`, `ClientCredentialsClient`, `WithDefaultScopes`, `WithAudiences` (audience mappers), `WithUserIdClaim`, `WithServiceAccountRealmRole`; клієнти `qpq.postman` (Authorization Code, також password grant для тестів), `qpq.swagger` (PKCE S256), `qpq.aggregator` (Client Credentials) |
+| `Users.cs` | 4 користувачі: `emailVerified`, `temporary = true`, ролі, атрибут `user_id` |
+
+Матриця не копіюється: Pulumi-проєкт посилається на `Platform.Security` і будує policies та permissions з `PermissionMatrix.Roles`.
+
+```
+cd infra/keycloak
+pulumi login --local                              # стан у ~/.pulumi, хмарний акаунт не потрібен
+pulumi stack init dev                             # passphrase шифрує секрети стека
+pulumi config set --secret adminPassword <значення keycloak-admin-password>
+pulumi config set --secret demoUserPassword <тимчасовий пароль тестових користувачів>
+pulumi preview                                    # 90 ресурсів: realm, профіль, ролі, resource servers, scopes, policies, permissions, clients, mappers, users
+pulumi up
+pulumi stack output                               # RealmUrl, AdminConsoleUrl, ClientIds, ClientSecrets [secret]
+pulumi stack output ClientSecrets --show-secrets
+pulumi destroy                                    # прибрати realm
+```
+
+Keycloak має бути запущений через AppHost (`http://localhost:8080`). `Pulumi.<stack>.yaml` з (зашифрованими) секретами у `.gitignore`.
+
+Паролі тестових користувачів тимчасові: під час першого входу (Authorization Code у браузері) Keycloak попросить новий пароль.
+
+**RPT.** Звичайний access-токен Keycloak містить ролі (`realm_access`) і audience, але не `authorization.permissions`. Тому клієнт сам обмінює його на RPT **окремо для кожного audience**:
+
+```
+curl -H "Authorization: Bearer <access_token>" \
+     -d "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket&audience=swaps-api" \
+     http://localhost:8080/realms/QpqRealm/protocol/openid-connect/token
+```
+
+- RPT для `swaps-api` годиться лише для swaps-api; для sessions-api і payments-api потрібні свої.
+- Якщо роль не має жодного дозволу на ресурс (наприклад user і `payments-api`), Keycloak відповідає 403, а звичайний токен у сервісі теж дає 403.
+- Для messages-api resource server немає: там діють realm-ролі зі звичайного токена.
+
+RPT `mark.manager` для `swaps-api`:
+
+```json
+"authorization": { "permissions": [ { "rsname": "swaps", "scopes": ["swaps:update", "swaps:approve", "swaps:read", "swaps:respond"] } ] }
+```
+
+### Матриця permissions
+
+| Ендпоінт | Permission | admin | manager | user | guest |
+|---|---|---|---|---|---|
+| `GET /api/swaps`, `GET /api/swaps/{id}`, `GET /api/swaps/{id}/history`, `GET /api/skills…` | `swaps:read` | ✓ | ✓ | ✓ | ✗ |
+| `POST /api/swaps` | `swaps:create` | ✓ | ✗ | ✓ | ✗ |
+| `PUT /api/swaps/{id}/details` | `swaps:update` | ✓ | ✓ | ✗ | ✗ |
+| `DELETE /api/swaps/{id}` | `swaps:delete` | ✓ | ✗ | ✗ | ✗ |
+| `POST /api/swaps/{id}/accept` | `swaps:approve` | ✓ | ✓ | ✗ | ✗ |
+| `POST /api/swaps/{id}/reject`, `/cancel`, `/complete` | `swaps:respond` | ✓ | ✓ | ✓ | ✗ |
+| `GET /api/sessions…`, `GET /api/accepted-swaps…`, `GET /api/skills…` (sessions) | `sessions:read` | ✓ | ✓ | ✓ | ✓ |
+| `POST /api/sessions`, `POST /api/sessions/{id}/skills` | `sessions:create` | ✓ | ✗ | ✗ | ✗ |
+| `PUT /api/sessions/{id}`, `POST /api/sessions/{id}/cancel` | `sessions:update` | ✓ | ✓ | ✗ | ✗ |
+| `POST /api/sessions/{id}/complete` | `sessions:publish` | ✓ | ✓ | ✗ | ✗ |
+| `DELETE /api/sessions/{id}`, `DELETE /api/sessions/{id}/skills/{skillId}` | `sessions:delete` | ✓ | ✗ | ✗ | ✗ |
+| `GET /payments` | `payments:read` | ✓ | ✗ | ✗ | ✗ |
+| `POST /payments/process` | `payments:process` | ✓ | ✗ | ✗ | ✗ |
+| `POST /payments/refund` | `payments:refund` | ✓ | ✗ | ✗ | ✗ |
+| messages-api: GET | політика `messages.read` | ✓ | ✓ | ✓ | ✓ |
+| messages-api: POST/PUT/DELETE | політика `messages.write` | ✓ | ✓ | ✓ | ✗ |
+
+- **`swaps:respond`.** Його в методичці немає. За матрицею методички user має лише read і create, тож без окремого дозволу учасник не міг би відхилити, скасувати чи завершити **свій** обмін. Тому reject/cancel/complete винесено в `swaps:respond` (admin, manager, user). `swaps:update` лишився лише для зміни деталей. В IdentityServer `swaps:respond` входить у `swaps.write`.
+- **`sessions:publish` = завершення сесії** (`POST /api/sessions/{id}/complete`): це дія, після якої результат сесії стає остаточним. Скасування — це `sessions:update`.
+- **Бізнес-перевірки лишаються.** Дозвіл не скасовує перевірку участі: чужий обмін — 404, змінити деталі може лише ініціатор Pending-обміну — 409.
+
+### Таблиця перевірки
+
+Фактичні коди через Gateway (`https://localhost:7265`) з RPT Keycloak. Токени Auth Service дали ту саму таблицю.
+
+- 403 — дозволу немає.
+- Будь-який інший код означає, що дозвіл пройдено. Тоді 404/409/400 дає вже бізнес-логіка: неіснуючий id 999999, порожнє тіло, чужий обмін.
+
+| Ендпоінт | admin | manager | user | guest |
+|---|---|---|---|---|
+| GET /api/swaps | 200 | 200 | 200 | 403 |
+| GET /api/swaps/2 | 404 | 200 | 200 | 403 |
+| GET /api/swaps/2/history | 404 | 200 | 200 | 403 |
+| GET /api/skills | 200 | 200 | 200 | 403 |
+| POST /api/swaps (порожнє тіло) | 400 | 403 | 400 | 403 |
+| PUT /api/swaps/999999/details | 404 | 404 | 403 | 403 |
+| DELETE /api/swaps/999999 | 404 | 403 | 403 | 403 |
+| POST /api/swaps/999999/accept | 404 | 404 | 403 | 403 |
+| POST /api/swaps/999999/reject | 404 | 404 | 404 | 403 |
+| POST /api/swaps/999999/cancel | 404 | 404 | 404 | 403 |
+| POST /api/swaps/999999/complete | 404 | 404 | 404 | 403 |
+| GET /api/sessions | 200 | 200 | 200 | 200 |
+| GET /api/sessions/upcoming | 200 | 200 | 200 | 200 |
+| GET /api/accepted-swaps | 200 | 200 | 200 | 200 |
+| POST /api/sessions (порожнє тіло) | 400 | 403 | 403 | 403 |
+| PUT /api/sessions/999999 (порожнє тіло) | 400 | 400 | 403 | 403 |
+| POST /api/sessions/999999/complete | 400 | 400 | 403 | 403 |
+| POST /api/sessions/999999/cancel | 404 | 404 | 403 | 403 |
+| DELETE /api/sessions/999999 | 404 | 403 | 403 | 403 |
+| GET /payments | 200 | 403 | 403 | 403 |
+| POST /payments/process (порожнє тіло) | 400 | 403 | 403 | 403 |
+| POST /payments/refund (невідомий id) | 404 | 403 | 403 | 403 |
+| GET /api/conversations (звичайний токен) | 200 | 200 | 200 | 200 |
+| POST повідомлення (звичайний токен) | 400 | 400 | 400 | 403 |
+
+**Сценарії manager на реальних даних** (RPT Keycloak):
+- `PUT /api/swaps/6/details` — **200**;
+- `POST /api/swaps/{id}/accept` — **204**, успіх: ендпоінт повертає No Content. Перевірено на обміні, який admin створив з manager як партнером;
+- `DELETE /api/swaps/6` — **403**.
+
+**Інші перевірки:**
+- Без токена будь-який `/api/**` повертає **401** (Gateway).
+- User на `GET /users` отримує 403, admin — 200.
+- Service-токен без `X-User-Id` дає 401, а з `X-User-Id` — 200.
+- Користувацький токен із чужим `X-User-Id` не підміняє користувача.
+
+### Запуск усього разом
+
+1. Задати секрети (див. вище) і довіряти dev-сертифікату: `dotnet dev-certs https --trust`.
+2. `dotnet run --project Platform.AppHost --launch-profile https`. Усі ресурси мають бути Healthy, зокрема `auth-api`, `identityserver`, `keycloak`, `payments-api`.
+3. `cd infra/keycloak && pulumi up` (один раз; realm зберігається в data volume Keycloak).
+4. Postman: `docs/postman/QPQ-Lab09.postman_collection.json` і environment `QPQ-Lab09.postman_environment.json`. Секрети в environment — плейсхолдери, справжні значення беруться з user-secrets і `pulumi stack output`.
+   - Папка 1 — Auth Service: register → verify → login → refresh → logout.
+   - Папка 2 — IdentityServer.
+   - Папка 3 — Keycloak: токен і три RPT для `kcUser`.
+   - Папка 4 — матриця.
