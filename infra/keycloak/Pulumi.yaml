@@ -1,0 +1,7 @@
+name: qpq-keycloak
+description: Keycloak IaC for QPQ
+runtime: dotnet
+config:
+  pulumi:tags:
+    value:
+      pulumi:template: csharp

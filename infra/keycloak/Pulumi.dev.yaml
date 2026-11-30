@@ -1,0 +1,7 @@
+encryptionsalt: v1:Lk21sezjA1Y=:v1:cvOHWcUTw7AMCYxQ:LtLlj8H8/sIJAcsL+8iimCPeFMi7Sw==
+config:
+  keycloak:url: http://127.0.0.1:8080
+  keycloak:clientId: admin-cli
+  keycloak:username: admin
+  keycloak:password:
+    secure: v1:XmXxat9JR+yiSSnG:0zTUXJQ2+X9bqWm2vpJKs0VYSrnj
