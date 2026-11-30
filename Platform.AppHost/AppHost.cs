@@ -34,6 +34,22 @@ var auth = builder.AddProject<Projects.Auth_Api>("auth-api")
     .WithEnvironment("Email__PublicBaseUrl", "https://localhost:7265")
     .WithHttpHealthCheck("/health");
 
+// Duende IdentityServer: its own SQL Server with its own password, the IdentityServerDb database and fixed port 5005
+// (5000 belongs to the gateway). Client secrets of postman and aggregator_service are secret parameters.
+var identityServerSqlPassword = builder.AddParameter("identityserver-sql-password", secret: true);
+var identityServerSql = builder.AddSqlServer("identityserver-sql", identityServerSqlPassword).WithDataVolume();
+var identityServerDb = identityServerSql.AddDatabase("IdentityServerDb", "QPQ_IdentityServer");
+var postmanClientSecret = builder.AddParameter("identityserver-postman-secret", secret: true);
+var aggregatorClientSecret = builder.AddParameter("identityserver-aggregator-secret", secret: true);
+
+var identityServer = builder.AddProject<Projects.Platform_IdentityServer>("identityserver", launchProfileName: "https")
+    .WithReference(identityServerDb).WaitFor(identityServerDb)
+    .WithEnvironment("Clients__Postman__Secret", postmanClientSecret)
+    .WithEnvironment("Clients__Aggregator__Secret", aggregatorClientSecret)
+    .WithEnvironment("Seed__Password", authSeedPassword)
+    .WithHttpHealthCheck("/health");
+var identityServerUrl = identityServer.GetEndpoint("https");
+
 // WithHttpHealthCheck makes the dashboard show real health and makes WaitFor wait for Healthy, not just a started process.
 // /health answers 200 for Healthy and Degraded, so a stopped Redis does not hold back the services that depend on it.
 // Every service validates Auth Service tokens, so each one gets the shared HMAC key.
@@ -42,23 +58,31 @@ var swaps = builder.AddProject<Projects.Swaps_Api>("swaps-api")
     .WithReference(redis).WaitFor(redis)
     .WithReference(rabbit).WaitFor(rabbit)
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
+    .WithReference(identityServer).WaitFor(identityServer)
+    .WithEnvironment("IdentityServer__Authority", identityServerUrl)
     .WithHttpHealthCheck("/health");
 
 var sessions = builder.AddProject<Projects.Sessions_Api>("sessions-api")
     .WithReference(sessionsDb).WaitFor(sessionsDb)
     .WithReference(rabbit).WaitFor(rabbit)
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
+    .WithReference(identityServer).WaitFor(identityServer)
+    .WithEnvironment("IdentityServer__Authority", identityServerUrl)
     .WithHttpHealthCheck("/health");
 
 var messages = builder.AddProject<Projects.Messages_WebApi>("messages-api")
     .WithReference(messagesDb).WaitFor(messagesDb)
     .WithReference(rabbit).WaitFor(rabbit)
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
+    .WithReference(identityServer).WaitFor(identityServer)
+    .WithEnvironment("IdentityServer__Authority", identityServerUrl)
     .WithHttpHealthCheck("/health");
 
 // Demo payments service with stubs; admin only.
 var payments = builder.AddProject<Projects.Payments_Api>("payments-api")
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
+    .WithReference(identityServer).WaitFor(identityServer)
+    .WithEnvironment("IdentityServer__Authority", identityServerUrl)
     .WithHttpHealthCheck("/health");
 
 var aggregator = builder.AddProject<Projects.Platform_Aggregator>("aggregator")
@@ -66,6 +90,9 @@ var aggregator = builder.AddProject<Projects.Platform_Aggregator>("aggregator")
     .WithReference(redis).WaitFor(redis)
     .WaitFor(swaps).WaitFor(sessions).WaitFor(messages)
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
+    .WithReference(identityServer).WaitFor(identityServer)
+    .WithEnvironment("IdentityServer__Authority", identityServerUrl)
+    .WithEnvironment("IdentityServer__ClientSecret", aggregatorClientSecret)
     .WithHttpHealthCheck("/health");
 
 builder.AddProject<Projects.Platform_ApiGateway>("gateway")
@@ -75,6 +102,7 @@ builder.AddProject<Projects.Platform_ApiGateway>("gateway")
     .WithReference(auth).WithReference(payments)
     .WaitFor(aggregator).WaitFor(auth).WaitFor(payments)
     .WithEnvironment("Jwt__SigningKey", jwtSigningKey)
+    .WithEnvironment("IdentityServer__Authority", identityServerUrl)
     .WithHttpHealthCheck("/health");
 
 builder.Build().Run();
