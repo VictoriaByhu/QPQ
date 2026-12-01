@@ -369,3 +369,6 @@ infra/keycloak/Pulumi.*.yaml
 # IdentityServer: діагностика й локальні БД
 Platform.IdentityServer/diagnostics/
 Platform.IdentityServer/*.db
+# Лаб. 10: aspirate шифрує секрети в aspirate-state.json і розшифровує їх у .*.secrets лише під час apply
+Platform.AppHost/aspirate-state.json
+**/aspirate-output/**/.*.secrets
