@@ -1118,6 +1118,10 @@ podman --cgroup-manager=cgroupfs build -t gateway:v1     -f Platform.ApiGateway/
 for i in catalog-api gateway; do podman tag localhost/$i:v1 docker.io/library/$i:v1; podman save -o /tmp/$i.tar docker.io/library/$i:v1; kind load image-archive /tmp/$i.tar --name qpq; done
 
 deploy/k8s/scripts/create-manual-secrets.sh                      # kubectl create secret generic ... (паролі випадкові, у git їх немає)
+# те саме вручну (значення не потрапляють у YAML у репозиторії):
+#   kubectl create secret generic catalog-secrets --from-literal=ConnectionStrings__CatalogDb="$CATALOG_DB" \
+#     --from-literal=ConnectionStrings__redis=... --from-literal=ConnectionStrings__messaging=... --from-literal=Jwt__SecretKey=...
+#   kubectl create secret generic gateway-secrets --from-literal=Jwt__SecretKey='<ключ підпису JWT з Лаб. 09>'
 kubectl apply -f deploy/k8s/infra                         # SQL Server (PVC), Redis, RabbitMQ
 kubectl apply -f deploy/k8s                               # ConfigMap, Deployment (2 репліки) і Service gateway та catalog-api
 kubectl port-forward service/gateway 8080:80
