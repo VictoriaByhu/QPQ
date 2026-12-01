@@ -110,11 +110,16 @@ public sealed class KeycloakStack : Stack
 
         // ── Клієнти для людей і сервісів (фабрика) ───────────────────────────────────────────────
         var swaggerOrigins = new[] { 5000, 5241, 5242, 5243, 5244, 5245 }.Select(p => $"http://localhost:{p}").ToArray();
-        _ = factory.CreatePublicPkceClient("swagger", "Swagger UI (Authorization Code + PKCE)",
+        var swagger = factory.CreatePublicPkceClient("swagger", "Swagger UI (Authorization Code + PKCE)",
             swaggerOrigins.Select(o => $"{o}/swagger/oauth2-redirect.html").ToArray(), swaggerOrigins);
         var postman = factory.CreateInteractiveClient("postman", "Postman / ручне тестування",
             ["https://oauth.pstmn.io/v1/callback", "https://oauth.pstmn.io/v1/browser-callback"]);
         var aggregator = factory.CreateServiceClient("aggregator_service", "Aggregator (Client Credentials)");
+
+        // Protocol mappers: claim "role" (ролі realm) та audience = resource servers у токенах користувачів.
+        var audiences = Permissions.ByResource.Keys.ToArray();
+        factory.AddUserTokenMappers("swagger", swagger, audiences);
+        factory.AddUserTokenMappers("postman", postman, audiences);
 
         // ── Тестові користувачі: по одному на роль ───────────────────────────────────────────────
         var users = new List<string>();

@@ -174,3 +174,7 @@ pulumi stack output PostmanClientSecret --show-secrets
 **UMA / RPT у Keycloak.** Authorization Services зберігають resources, scopes, політики й дозволи. Клієнт обмінює токен користувача на RPT (Requesting Party Token), у який Keycloak вже вписав обчислені права (`authorization.permissions`). Сервіс читає їх локально й не ходить у Keycloak на кожен запит.
 
 **Навіщо Pulumi (IaC).** Конфігурація Keycloak стає кодом: повторювана (один `pulumi up` відтворює realm з нуля), перевірювана (`pulumi preview` показує зміни), версіонована в git і не розходиться з кодом сервісів — матриця прав береться з однієї бібліотеки. Ручні кліки в консолі цього не дають.
+
+## Protocol mappers (Keycloak)
+
+Для клієнтів `swagger` і `postman` Pulumi додає protocol mappers (`ClientFactory.AddUserTokenMappers`): ролі realm потрапляють у access token як multivalued claim `role`, а audience — усі resource servers (`aud`: catalog-api, userskills-api, matching-api, payments-api). Перевірено: токен `manager.user` містить `role=["manager"]` і чотири значення `aud`.

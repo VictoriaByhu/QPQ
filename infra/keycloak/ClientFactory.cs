@@ -85,4 +85,35 @@ public sealed class ClientFactory(Output<string> realmId)
             ValidRedirectUris = redirectUris,
             WebOrigins = ["+"]
         });
+
+    /// <summary>
+    /// Protocol mappers для клієнта, що видає токени користувачів: роль realm потрапляє в access token як claim "role"
+    /// (multivalued), а audience — це resource servers, щоб сервіси приймали токен (claim "aud").
+    /// </summary>
+    public void AddUserTokenMappers(string clientName, Client client, IEnumerable<string> audiences)
+    {
+        _ = new UserRealmRoleProtocolMapper($"{clientName}-map-role", new UserRealmRoleProtocolMapperArgs
+        {
+            RealmId = realmId,
+            ClientId = client.Id,
+            Name = "realm-roles-as-role-claim",
+            ClaimName = "role",
+            ClaimValueType = "String",
+            Multivalued = true,
+            AddToAccessToken = true,
+            AddToIdToken = true,
+            AddToUserinfo = true
+        });
+
+        foreach (var audience in audiences)
+            _ = new AudienceProtocolMapper($"{clientName}-map-aud-{audience}", new AudienceProtocolMapperArgs
+            {
+                RealmId = realmId,
+                ClientId = client.Id,
+                Name = $"audience-{audience}",
+                IncludedClientAudience = audience,
+                AddToAccessToken = true,
+                AddToIdToken = false
+            });
+    }
 }
