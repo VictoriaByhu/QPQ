@@ -1,0 +1,38 @@
+resources:
+- deployment.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: aggregator-env
+  literals:
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+    - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    - HTTP_PORTS=8080
+    - ASPNETCORE_ENVIRONMENT=Production
+    - USERSKILLS_API_HTTP=http://userskills-api:8080
+    - services__userskills-api__http__0=http://userskills-api:8080
+    - USERSKILLS_API_GRPC=userskills-api:8000
+    - services__userskills-api__grpc__0=userskills-api:8000
+    - CATALOG_API_HTTP=http://catalog-api:8080
+    - services__catalog-api__http__0=http://catalog-api:8080
+    - CATALOG_API_GRPC=catalog-api:8001
+    - services__catalog-api__grpc__0=catalog-api:8001
+    - MATCHING_API_HTTP=http://matching-api:8080
+    - services__matching-api__http__0=http://matching-api:8080
+    - MATCHING_API_GRPC=matching-api:8002
+    - services__matching-api__grpc__0=matching-api:8002
+    - REDIS_HOST=redis
+    - REDIS_PORT=6379
+    - REDIS_PASSWORD=<redacted>
+    - REDIS_URI=<redacted>
+    - Auth__Mode=Jwt
+    - Jwt__SecretKey=<redacted>
+    - ASPNETCORE_URLS=http://+:8080;
+
+secretGenerator:
+- name: aggregator-secrets
+  envs:
+  - .aggregator.secrets

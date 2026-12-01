@@ -1,0 +1,38 @@
+resources:
+- deployment.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: userskills-api-env
+  literals:
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+    - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    - HTTP_PORTS=8080
+    - USERSKILLSDB_HOST=sql
+    - USERSKILLSDB_PORT=1433
+    - USERSKILLSDB_USERNAME=sa
+    - USERSKILLSDB_PASSWORD=<redacted>
+    - USERSKILLSDB_URI=<redacted>
+    - USERSKILLSDB_JDBCCONNECTIONSTRING=<redacted>
+    - USERSKILLSDB_DATABASENAME=QPQ_UserSkills
+    - REDIS_HOST=redis
+    - REDIS_PORT=6379
+    - REDIS_PASSWORD=<redacted>
+    - REDIS_URI=<redacted>
+    - MESSAGING_HOST=messaging
+    - MESSAGING_PORT=5672
+    - MESSAGING_USERNAME=guest
+    - MESSAGING_PASSWORD=<redacted>
+    - MESSAGING_URI=<redacted>
+    - GRPC_PORT=8000
+    - Auth__Mode=Jwt
+    - Jwt__SecretKey=<redacted>
+    - ASPNETCORE_URLS=http://+:8080;
+
+secretGenerator:
+- name: userskills-api-secrets
+  envs:
+  - .userskills-api.secrets

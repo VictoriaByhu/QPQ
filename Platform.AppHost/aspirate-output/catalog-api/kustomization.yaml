@@ -1,0 +1,38 @@
+resources:
+- deployment.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: catalog-api-env
+  literals:
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+    - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    - HTTP_PORTS=8080
+    - CATALOGDB_HOST=sql
+    - CATALOGDB_PORT=1433
+    - CATALOGDB_USERNAME=sa
+    - CATALOGDB_PASSWORD=<redacted>
+    - CATALOGDB_URI=<redacted>
+    - CATALOGDB_JDBCCONNECTIONSTRING=<redacted>
+    - CATALOGDB_DATABASENAME=QPQ_CatalogEf
+    - REDIS_HOST=redis
+    - REDIS_PORT=6379
+    - REDIS_PASSWORD=<redacted>
+    - REDIS_URI=<redacted>
+    - MESSAGING_HOST=messaging
+    - MESSAGING_PORT=5672
+    - MESSAGING_USERNAME=guest
+    - MESSAGING_PASSWORD=<redacted>
+    - MESSAGING_URI=<redacted>
+    - GRPC_PORT=8001
+    - Auth__Mode=Jwt
+    - Jwt__SecretKey=<redacted>
+    - ASPNETCORE_URLS=http://+:8080;
+
+secretGenerator:
+- name: catalog-api-secrets
+  envs:
+  - .catalog-api.secrets

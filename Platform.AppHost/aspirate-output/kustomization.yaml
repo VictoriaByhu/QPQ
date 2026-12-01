@@ -1,0 +1,17 @@
+resources:
+- sql
+- mongo
+- redis
+- messaging
+- userskills-api
+- catalog-api
+- matching-api
+- payments-api
+- auth-api
+- aggregator
+- gateway
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+

@@ -1,0 +1,37 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matching-api
+  labels:
+    app: matching-api
+spec:
+  minReadySeconds: 60
+  replicas: 1
+  selector:
+    matchLabels:
+      app: matching-api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: matching-api
+    spec:
+      containers:
+      - name: matching-api
+        image: localhost:5001/matching-api:v1
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: https
+          containerPort: 8443
+        - name: grpc
+          containerPort: 8002
+        envFrom:
+        - configMapRef:
+            name: matching-api-env
+        - secretRef:
+            name: matching-api-secrets
+      terminationGracePeriodSeconds: 180

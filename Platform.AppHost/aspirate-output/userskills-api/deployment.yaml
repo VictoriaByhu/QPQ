@@ -1,0 +1,37 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: userskills-api
+  labels:
+    app: userskills-api
+spec:
+  minReadySeconds: 60
+  replicas: 1
+  selector:
+    matchLabels:
+      app: userskills-api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: userskills-api
+    spec:
+      containers:
+      - name: userskills-api
+        image: localhost:5001/userskills-api:v1
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: https
+          containerPort: 8443
+        - name: grpc
+          containerPort: 8000
+        envFrom:
+        - configMapRef:
+            name: userskills-api-env
+        - secretRef:
+            name: userskills-api-secrets
+      terminationGracePeriodSeconds: 180
