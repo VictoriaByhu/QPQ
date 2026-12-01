@@ -5,6 +5,7 @@
     <Project Path="Platform.Caching/Platform.Caching.csproj" />
     <Project Path="Platform.EventBus/Platform.EventBus.csproj" />
     <Project Path="Platform.Metrics/Platform.Metrics.csproj" />
+    <Project Path="Platform.Security/Platform.Security.csproj" />
     <Project Path="Platform.ServiceDefaults/Platform.ServiceDefaults.csproj" />
     <Project Path="Platform.Tests/Platform.Tests.csproj" />
   </Folder>
@@ -30,5 +31,13 @@
     <Project Path="Services/Matching/Matching.WebApi/Matching.WebApi.csproj" />
     <Project Path="Services/Matching/Matching.Tests/Matching.Tests.csproj" />
   </Folder>
+  <Folder Name="/Services/Auth/">
+    <Project Path="Services/Auth/Auth.Api/Auth.Api.csproj" />
+  </Folder>
+  <Folder Name="/Services/Payments/">
+    <Project Path="Services/Payments/Payments.Api/Payments.Api.csproj" />
+  </Folder>
   <Project Path="Platform.AppHost/Platform.AppHost.csproj" />
+  <Project Path="Platform.IdentityServer/Platform.IdentityServer.csproj" />
+  <Project Path="infra/keycloak/Keycloak.Infrastructure.csproj" />
 </Solution>
