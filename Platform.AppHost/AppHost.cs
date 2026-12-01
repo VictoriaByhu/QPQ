@@ -28,7 +28,7 @@ var jwtSecret = builder.AddParameter("jwt-secret",
 bool IsExternal(string name) => !string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString(name));
 
 var localSqlNeeded = !IsExternal("UserSkillsDb") || !IsExternal("CatalogDb")
-    || (IsMode("Jwt") && !IsExternal("IdentityDb")) || (IsMode("IdentityServer") && !IsExternal("IdentityServerDb"));
+    || !IsExternal("IdentityDb") || (IsMode("IdentityServer") && !IsExternal("IdentityServerDb"));
 IResourceBuilder<SqlServerServerResource>? sql = null;
 if (localSqlNeeded)
 {
@@ -77,10 +77,9 @@ IResourceBuilder<IResourceWithConnectionString> matchingDb = IsExternal("Matchin
 // сервер — так само через User Secrets (ConnectionStrings:IdentityDb / ConnectionStrings:IdentityServerDb).
 IResourceBuilder<IResourceWithConnectionString>? identityDb = null;
 IResourceBuilder<IResourceWithConnectionString>? identityServerDb = null;
-if (IsMode("Jwt"))
-    identityDb = IsExternal("IdentityDb")
-        ? builder.AddConnectionString("IdentityDb")                                    // міграції застосує сам Auth.Api
-        : sql!.AddDatabase("IdentityDb", "QPQ_Identity");
+identityDb = IsExternal("IdentityDb")                                                  // ресурс IdentityDb — завжди; Auth.Api посилається на нього в режимі Jwt
+    ? builder.AddConnectionString("IdentityDb")                                        // міграції застосує сам Auth.Api
+    : sql!.AddDatabase("IdentityDb", "QPQ_Identity");
 
 if (IsMode("IdentityServer"))
     identityServerDb = IsExternal("IdentityServerDb")
