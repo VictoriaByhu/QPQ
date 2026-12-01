@@ -14,9 +14,13 @@
     <ProjectReference Include="..\Services\Matching\Matching.WebApi\Matching.WebApi.csproj" />
     <ProjectReference Include="..\Platform.ApiGateway\Platform.ApiGateway.csproj" />
     <ProjectReference Include="..\Platform.Aggregator\Platform.Aggregator.csproj" />
+    <ProjectReference Include="..\Services\Auth\Auth.Api\Auth.Api.csproj" />
+    <ProjectReference Include="..\Services\Payments\Payments.Api\Payments.Api.csproj" />
+    <ProjectReference Include="..\Platform.IdentityServer\Platform.IdentityServer.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Keycloak" Version="17.0.0-preview.1.26567.5" />
     <PackageReference Include="Aspire.Hosting.MongoDB" Version="13.6.4" />
     <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="13.6.4" />
     <PackageReference Include="Aspire.Hosting.Redis" Version="13.6.4" />
