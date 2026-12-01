@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Platform.ApiGateway;
+using Platform.Security;
 using Platform.ServiceDefaults.Correlation;
 using Serilog;
 using Yarp.ReverseProxy.Forwarder;
@@ -14,17 +15,34 @@ var builder = WebApplication.CreateBuilder(args);
 // Логування, трасування, health checks, service discovery — зі спільного ServiceDefaults.
 builder.AddServiceDefaults();
 
+// Лаб. 09: Gateway валідує токен ПЕРЕД проксіюванням (підпис, issuer, строк дії). Аудиторію не перевіряє: токен призначений сервісам,
+// а permission на конкретний endpoint перевіряє кожен сервіс сам. Маршрути вказують політику в appsettings (AuthorizationPolicy).
+builder.AddPlatformSecurity(validateAudience: false);
+
 // YARP: маршрути й кластери — у секції ReverseProxy (appsettings.json), адреси — логічні імена сервісів.
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
     .AddServiceDiscoveryDestinationResolver()      // http://catalog-api -> реальна адреса від Aspire
     // X-Correlation-Id у відповіді ставить Gateway: перезаписуємо копію від сервісу, щоб заголовок не дублювався.
-    .AddTransforms(t => t.AddResponseTransform(ctx =>
+    .AddTransforms(t =>
+    {
+        // Варіант А з методички: Gateway валідує токен і передає сервісам заголовок X-User-Id з claim sub.
+        // Заголовок від клієнта видаляється, щоб його не можна було підробити; Authorization форвардиться далі.
+        t.AddRequestTransform(ctx =>
+        {
+            ctx.ProxyRequest.Headers.Remove("X-User-Id");
+            if (ctx.HttpContext.User.GetUserId() is { Length: > 0 } userId)
+                ctx.ProxyRequest.Headers.TryAddWithoutValidation("X-User-Id", userId);
+            return ValueTask.CompletedTask;
+        });
+
+        t.AddResponseTransform(ctx =>
     {
         var response = ctx.HttpContext.Response.Headers;
         response[CorrelationIdMiddleware.HeaderName] = ctx.HttpContext.Request.Headers[CorrelationIdMiddleware.HeaderName];
         return ValueTask.CompletedTask;
-    }));
+        });
+    });
 
 // Власні метрики Gateway: запити, помилки, тривалість (запити за секунду / середній час / частка помилок).
 // Meter створюється через IMeterFactory з DI (після Build), а тут лише підписується OpenTelemetry.
@@ -48,6 +66,8 @@ var duration = meter.CreateHistogram<double>("gateway.request.duration", "ms", "
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(o =>
     o.EnrichDiagnosticContext = (diag, http) => diag.Set("ClientIp", http.Connection.RemoteIpAddress?.ToString()));
+
+app.UsePlatformSecurity();
 
 app.MapReverseProxy(proxy =>
 {
