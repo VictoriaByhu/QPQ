@@ -1,0 +1,17 @@
+﻿apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  services__payments-api__http__0: "http://payments-api"
+  services__reviews-api__http__0: "http://reviews-api"
+  services__auth-api__http__0: "http://auth-api"
+  services__aggregator__http__0: "http://aggregator"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: payments-api-config
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
