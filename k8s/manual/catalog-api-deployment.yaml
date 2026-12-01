@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: catalog-api }
+  template:
+    metadata:
+      labels: { app: catalog-api }
+    spec:
+      containers:
+      - name: catalog-api
+        image: catalog-api:v1
+        imagePullPolicy: IfNotPresent        # локальний образ, без зовнішнього реєстру
+        ports:
+        - { name: http, containerPort: 8080 }
+        - { name: grpc, containerPort: 8001 }
+        envFrom:
+        - configMapRef:
+            name: catalog-config
+        - secretRef:
+            name: catalog-secrets            # ConnectionStrings__CatalogDb / redis / messaging, Jwt__SecretKey
+        # Health checks з Лаб. 07 (зареєстровані в усіх середовищах, а не лише в Development):
+        startupProbe:                        # даємо час на міграції EF Core; liveness/readiness стартують після нього
+          httpGet: { path: /health/startup, port: 8080 }
+          periodSeconds: 5
+          failureThreshold: 36
+        livenessProbe:                       # збій -> перезапуск контейнера (перевіряє лише процес, без залежностей)
+          httpGet: { path: /health/live, port: 8080 }
+          periodSeconds: 10
+        readinessProbe:                      # збій -> под виключається з Service (SQL Server недоступний -> NotReady)
+          httpGet: { path: /health/ready, port: 8080 }
+          periodSeconds: 10
