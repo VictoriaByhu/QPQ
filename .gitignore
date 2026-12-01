@@ -363,3 +363,9 @@ MigrationBackup/
 FodyWeavers.xsd
 
 .idea/
+
+# Pulumi: конфігурація стеку містить зашифровані секрети
+infra/keycloak/Pulumi.*.yaml
+# IdentityServer: діагностика й локальні БД
+Platform.IdentityServer/diagnostics/
+Platform.IdentityServer/*.db

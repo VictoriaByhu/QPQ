@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Лаб. 09, частина 3: Infrastructure as Code для Keycloak (Pulumi). Описує realm DevRealmDrivers, resource servers зі scopes,
+       ролі, політики, дозволи, клієнтів і тестових користувачів. Матриця прав береться з Platform.Security — єдине джерело правди,
+       тож Pulumi і мікросервіси не можуть розійтися. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Platform.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Pulumi" Version="3.*" />
+    <PackageReference Include="Pulumi.Keycloak" Version="6.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Platform.Security\Platform.Security.csproj" />
+  </ItemGroup>
+
+</Project>

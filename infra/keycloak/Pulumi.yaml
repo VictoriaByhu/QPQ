@@ -1,0 +1,12 @@
+name: platform-infrastructure
+runtime: dotnet
+description: Keycloak realm DevRealmDrivers for the QPQ platform (Lab 09, part 3)
+config:
+  keycloak:url:
+    value: http://localhost:8080
+  keycloak:clientId:
+    value: admin-cli
+  keycloak:username:
+    value: admin
+  keycloak:initialLogin:
+    value: true
