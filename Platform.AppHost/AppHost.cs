@@ -200,7 +200,8 @@ foreach (var service in new IResourceBuilder<ProjectResource>[] { userSkills, ca
 }
 
 var gateway = builder.AddProject<Projects.Platform_ApiGateway>("gateway")
-    .WithHttpEndpoint(port: 5000, name: "public")                         // єдина точка входу для клієнтів
+    // єдина точка входу для клієнтів; у режимі публікації (aspirate/Kubernetes) контейнер слухає 8080, а Service — 5000
+    .WithHttpEndpoint(port: 5000, targetPort: builder.ExecutionContext.IsPublishMode ? 8080 : null, name: "public")
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
     .WithExternalHttpEndpoints()
     .WithReference(userSkills).WaitFor(userSkills)
