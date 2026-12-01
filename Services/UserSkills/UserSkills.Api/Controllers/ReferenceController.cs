@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Security;
 using UserSkills.Bll.Dtos;
@@ -14,12 +15,14 @@ public class ReferenceController(IReferenceDataService reference) : ControllerBa
     /// <summary>Локальна копія довідника навичок.</summary>
     [HttpGet("skills")]
     [RequirePermission(Permissions.UserSkills.Read)]
+    [Authorize(Policy = Permissions.UserSkills.Read)]
     [ProducesResponseType<IReadOnlyList<SkillDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<SkillDto>>> GetSkills(CancellationToken ct)
         => Ok(await reference.GetSkillsAsync(ct));
 
     [HttpGet("skills/{id:int}")]
     [RequirePermission(Permissions.UserSkills.Read)]
+    [Authorize(Policy = Permissions.UserSkills.Read)]
     [ProducesResponseType<SkillDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SkillDto>> GetSkill(int id, CancellationToken ct)
@@ -27,12 +30,14 @@ public class ReferenceController(IReferenceDataService reference) : ControllerBa
 
     [HttpGet("languages")]
     [RequirePermission(Permissions.UserSkills.Read)]
+    [Authorize(Policy = Permissions.UserSkills.Read)]
     [ProducesResponseType<IReadOnlyList<LanguageRefDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<LanguageRefDto>>> GetLanguages(CancellationToken ct)
         => Ok(await reference.GetLanguagesAsync(ct));
 
     [HttpGet("languages/{code}")]
     [RequirePermission(Permissions.UserSkills.Read)]
+    [Authorize(Policy = Permissions.UserSkills.Read)]
     [ProducesResponseType<LanguageRefDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<LanguageRefDto>> GetLanguage(string code, CancellationToken ct)

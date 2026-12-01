@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Security;
@@ -17,11 +18,13 @@ public sealed class PaymentsController(PaymentStore store) : ControllerBase
     /// <summary>Список платежів.</summary>
     [HttpGet]
     [RequirePermission(Permissions.Payments.Read)]
+    [Authorize(Policy = Permissions.Payments.Read)]
     public ActionResult<IReadOnlyList<Payment>> List() => Ok(store.List());
 
     /// <summary>Провести платіж (заглушка).</summary>
     [HttpPost("process")]
     [RequirePermission(Permissions.Payments.Process)]
+    [Authorize(Policy = Permissions.Payments.Process)]
     public ActionResult<Payment> Process([FromBody] ProcessPaymentRequest request)
     {
         var payment = store.Process(request.Amount, request.Currency, request.Description);
@@ -31,6 +34,7 @@ public sealed class PaymentsController(PaymentStore store) : ControllerBase
     /// <summary>Повернути платіж (заглушка).</summary>
     [HttpPost("refund")]
     [RequirePermission(Permissions.Payments.Refund)]
+    [Authorize(Policy = Permissions.Payments.Refund)]
     public ActionResult<Payment> Refund([FromBody] RefundPaymentRequest request) =>
         store.Refund(request.PaymentId) is { } payment ? Ok(payment) : NotFound();
 }

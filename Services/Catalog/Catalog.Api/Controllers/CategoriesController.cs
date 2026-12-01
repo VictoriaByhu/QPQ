@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Catalog.Bll.Dtos;
 using Catalog.Bll.Services;
 using FluentValidation;
@@ -12,6 +13,7 @@ public class CategoriesController(ICategoryService service) : ApiControllerBase
 {
     [HttpGet]
     [RequirePermission(Permissions.Catalog.Read)]
+    [Authorize(Policy = Permissions.Catalog.Read)]
     [ProducesResponseType<PagedResult<CategoryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<CategoryDto>>> GetList(
         [FromQuery] CategoryQuery query, CancellationToken ct)
@@ -24,6 +26,7 @@ public class CategoriesController(ICategoryService service) : ApiControllerBase
     /// <summary>Категорія з її навичками (Explicit Loading: два окремі SQL-запити).</summary>
     [HttpGet("{id:int}")]
     [RequirePermission(Permissions.Catalog.Read)]
+    [Authorize(Policy = Permissions.Catalog.Read)]
     [ProducesResponseType<CategoryWithSkillsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CategoryWithSkillsDto>> GetById(int id, CancellationToken ct)
@@ -31,6 +34,7 @@ public class CategoriesController(ICategoryService service) : ApiControllerBase
 
     [HttpPost]
     [RequirePermission(Permissions.Catalog.Create)]
+    [Authorize(Policy = Permissions.Catalog.Create)]
     [ProducesResponseType<CategoryDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -45,6 +49,7 @@ public class CategoriesController(ICategoryService service) : ApiControllerBase
 
     [HttpPut("{id:int}")]
     [RequirePermission(Permissions.Catalog.Update)]
+    [Authorize(Policy = Permissions.Catalog.Update)]
     [ProducesResponseType<CategoryDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -59,6 +64,7 @@ public class CategoriesController(ICategoryService service) : ApiControllerBase
     /// <summary>М'яке видалення; категорія з активними навичками не видаляється (409).</summary>
     [HttpDelete("{id:int}")]
     [RequirePermission(Permissions.Catalog.Delete)]
+    [Authorize(Policy = Permissions.Catalog.Delete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]

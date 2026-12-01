@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using AutoMapper;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +20,7 @@ public sealed class MatchesController(ISender mediator, IMapper mapper) : ApiCon
     /// <summary>Пари користувача за спаданням оцінки.</summary>
     [HttpGet]
     [RequirePermission(Permissions.Matching.Read)]
+    [Authorize(Policy = Permissions.Matching.Read)]
     [ProducesResponseType<PagedResult<MatchDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResult<MatchDto>>> GetForUser(
@@ -28,6 +30,7 @@ public sealed class MatchesController(ISender mediator, IMapper mapper) : ApiCon
 
     [HttpGet("{id}")]
     [RequirePermission(Permissions.Matching.Read)]
+    [Authorize(Policy = Permissions.Matching.Read)]
     [ProducesResponseType<MatchDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MatchDto>> GetById(string id, CancellationToken ct)
@@ -40,6 +43,7 @@ public sealed class MatchesController(ISender mediator, IMapper mapper) : ApiCon
     /// <summary>Підбирає нові пари для користувача (ідемпотентно: наявні пари пропускаються).</summary>
     [HttpPost("generate")]
     [RequirePermission(Permissions.Matching.Generate)]
+    [Authorize(Policy = Permissions.Matching.Generate)]
     [ProducesResponseType<GenerateMatchesResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<GenerateMatchesResult>> Generate(GenerateMatchesRequest request, CancellationToken ct)
@@ -48,6 +52,7 @@ public sealed class MatchesController(ISender mediator, IMapper mapper) : ApiCon
     /// <summary>Позначає пару переглянутою або відхиленою (If-Match обов'язковий).</summary>
     [HttpPut("{id}/status")]
     [RequirePermission(Permissions.Matching.Update)]
+    [Authorize(Policy = Permissions.Matching.Update)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

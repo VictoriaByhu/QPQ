@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using AutoMapper;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -20,6 +21,7 @@ public sealed class IndexEntriesController(ISender mediator, IMapper mapper) : A
     /// <summary>Список записів з фільтрами й пагінацією (skip/limit виконується в MongoDB).</summary>
     [HttpGet]
     [RequirePermission(Permissions.Matching.Read)]
+    [Authorize(Policy = Permissions.Matching.Read)]
     [ProducesResponseType<PagedResult<IndexEntryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResult<IndexEntryDto>>> GetList(
@@ -30,6 +32,7 @@ public sealed class IndexEntriesController(ISender mediator, IMapper mapper) : A
     /// <summary>Запис за Id. Версія документа повертається в заголовку ETag.</summary>
     [HttpGet("{id}")]
     [RequirePermission(Permissions.Matching.Read)]
+    [Authorize(Policy = Permissions.Matching.Read)]
     [ProducesResponseType<IndexEntryDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IndexEntryDto>> GetById(string id, CancellationToken ct)
@@ -42,6 +45,7 @@ public sealed class IndexEntriesController(ISender mediator, IMapper mapper) : A
     /// <summary>Створює запис. 201 + Location, у тілі — Id.</summary>
     [HttpPost]
     [RequirePermission(Permissions.Matching.Generate)]
+    [Authorize(Policy = Permissions.Matching.Generate)]
     [ProducesResponseType<string>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -54,6 +58,7 @@ public sealed class IndexEntriesController(ISender mediator, IMapper mapper) : A
     /// <summary>Оновлює запис. Очікувана версія — в заголовку If-Match; при розбіжності 409.</summary>
     [HttpPut("{id}")]
     [RequirePermission(Permissions.Matching.Update)]
+    [Authorize(Policy = Permissions.Matching.Update)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -72,6 +77,7 @@ public sealed class IndexEntriesController(ISender mediator, IMapper mapper) : A
 
     [HttpDelete("{id}")]
     [RequirePermission(Permissions.Matching.Manage)]
+    [Authorize(Policy = Permissions.Matching.Manage)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
