@@ -1,0 +1,38 @@
+# Одноразова ініціалізація БД UserSkills у кластері (Лаб. 10, Частина 1).
+# Локально схему, процедури й сід накочує AppHost (SqlScriptRunner) після старту бази; aspirate цього не вміє,
+# тому той самий набір скриптів db/p1 виконує Job. Скрипти ідемпотентні — повторний запуск безпечний.
+#   kubectl create configmap userskills-sql-scripts --from-file=db/p1/userskills.schema.sql \
+#       --from-file=db/p1/userskills.procedures.sql --from-file=db/p1/userskills.seed.sql
+#   kubectl apply -f k8s/aspirate-extras/userskills-db-init-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: userskills-db-init
+spec:
+  backoffLimit: 10                      # SQL Server стартує довше за Job — повторюємо, доки не відповість
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: sqlcmd
+        image: mcr.microsoft.com/mssql/server:2022-latest   # той самий образ, що й у sql: sqlcmd уже всередині
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: MSSQL_SA_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: sql-secrets          # секрет згенерував aspirate
+              key: MSSQL_SA_PASSWORD
+        command: ["/bin/bash", "-ec"]
+        args:
+        - |
+          for f in userskills.schema.sql userskills.procedures.sql userskills.seed.sql; do
+            /opt/mssql-tools18/bin/sqlcmd -S sql -U sa -P "$MSSQL_SA_PASSWORD" -C -b -i /scripts/$f
+            echo "applied $f"
+          done
+        volumeMounts:
+        - { name: scripts, mountPath: /scripts, readOnly: true }
+      volumes:
+      - name: scripts
+        configMap:
+          name: userskills-sql-scripts
