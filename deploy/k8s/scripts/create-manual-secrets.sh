@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Лаб. 10, Частина 3: Secrets для ручного деплою створюються командою kubectl, щоб значення не потрапили в YAML у репозиторії.
 # Паролі генеруються випадково при кожному запуску; ключ підпису JWT можна передати змінною JWT_SECRET_KEY (за замовчуванням — випадковий).
-#   k8s/scripts/create-manual-secrets.sh
+#   deploy/k8s/scripts/create-manual-secrets.sh
 # Перевірка, що Secret лише закодований у Base64:  kubectl get secret gateway-secrets -o jsonpath='{.data.Jwt__SecretKey}' | base64 -d
 set -euo pipefail
 

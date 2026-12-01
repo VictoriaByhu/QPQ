@@ -10,8 +10,8 @@
 #
 # Використання (з кореня репозиторію):
 #   export ASPIRATE_SECRET_PASSWORD='<пароль, яким aspirate шифрує aspirate-state.json>'
-#   k8s/scripts/aspirate-generate.sh            # з побудовою образів
-#   SKIP_BUILD=1 k8s/scripts/aspirate-generate.sh   # лише маніфести
+#   deploy/k8s/scripts/aspirate-generate.sh            # з побудовою образів
+#   SKIP_BUILD=1 deploy/k8s/scripts/aspirate-generate.sh   # лише маніфести
 set -euo pipefail
 
 : "${ASPIRATE_SECRET_PASSWORD:?задайте ASPIRATE_SECRET_PASSWORD}"
@@ -22,7 +22,7 @@ export DOTNET_ROLL_FORWARD=Major          # aspirate зібраний під .NE
 export ConnectionStrings__UserSkillsDb= ConnectionStrings__CatalogDb= ConnectionStrings__MatchingDb= \
        ConnectionStrings__IdentityDb= ConnectionStrings__IdentityServerDb=
 
-cd "$(dirname "$0")/../../Platform.AppHost"
+cd "$(dirname "$0")/../../../Platform.AppHost"
 
 dotnet run --no-launch-profile -- --publisher manifest --output-path manifest.json
 

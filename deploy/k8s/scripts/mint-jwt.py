@@ -5,7 +5,7 @@ Auth.Api у Production не сіє користувачів і вимагає п
 тим самим ключем, що й у Auth.Api (Jwt__SecretKey), і проходить локальну валідацію кожного мікросервісу
 (issuer qpq-auth, audience qpq-platform, claim role -> матриця прав Platform.Security).
 
-Використання:  JWT_SECRET_KEY=... python3 k8s/scripts/mint-jwt.py [роль]     (за замовчуванням admin)
+Використання:  JWT_SECRET_KEY=... python3 deploy/k8s/scripts/mint-jwt.py [роль]     (за замовчуванням admin)
 """
 import base64, hashlib, hmac, json, os, sys, time
 

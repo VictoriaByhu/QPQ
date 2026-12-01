@@ -5,9 +5,9 @@ Aspirate кладе значення, які не позначені секре�
 Secrets шифрує в aspirate-state.json і розшифровує лише під час `aspirate apply` у файли .*.secrets (їх у git немає).
 Скрипт замінює в kustomization.yaml / statefulset.yaml значення ключів PASSWORD, SecretKey, _URI, ConnectionString на <redacted>.
 Після санітизації маніфести лишаються читабельними для порівняння, але для розгортання їх треба згенерувати заново
-(k8s/scripts/aspirate-generate.sh).
+(deploy/k8s/scripts/aspirate-generate.sh).
 
-Використання: python3 k8s/scripts/sanitize-aspirate-output.py [Platform.AppHost/aspirate-output]
+Використання: python3 deploy/k8s/scripts/sanitize-aspirate-output.py [Platform.AppHost/aspirate-output]
 """
 import pathlib, re, sys
 

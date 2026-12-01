@@ -3,7 +3,7 @@
 # тому той самий набір скриптів db/p1 виконує Job. Скрипти ідемпотентні — повторний запуск безпечний.
 #   kubectl create configmap userskills-sql-scripts --from-file=db/p1/userskills.schema.sql \
 #       --from-file=db/p1/userskills.procedures.sql --from-file=db/p1/userskills.seed.sql
-#   kubectl apply -f k8s/aspirate-extras/userskills-db-init-job.yaml
+#   kubectl apply -f deploy/k8s/aspirate-extras/userskills-db-init-job.yaml
 apiVersion: batch/v1
 kind: Job
 metadata:

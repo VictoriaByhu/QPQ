@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Лаб. 10: демонстрація контрольних точок ручного деплою (Частини 2–3). Вивід зберігається в docs/lab10/evidence/.
-# Передумова: застосовано k8s/manual (див. README, розділ «Лаб. 10»).
+# Передумова: застосовано deploy/k8s (див. README, розділ «Лаб. 10»).
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 E=docs/lab10/evidence; mkdir -p "$E"
 pods() { kubectl get pods -l "$1" -o wide --no-headers | awk '{printf "  %-34s READY=%-4s %-9s RESTARTS=%s\n",$1,$2,$3,$4}'; }
 
 { echo '$ kubectl get pods,services   # після ручного розгортання'; kubectl get pods,services; } > "$E/part2-manual-pods-services.txt" 2>&1
 
 KEY=$(kubectl get secret gateway-secrets -o jsonpath='{.data.Jwt__SecretKey}' | base64 -d)
-TOKEN=$(JWT_SECRET_KEY="$KEY" python3 k8s/scripts/mint-jwt.py admin)
+TOKEN=$(JWT_SECRET_KEY="$KEY" python3 deploy/k8s/scripts/mint-jwt.py admin)
 kubectl port-forward service/gateway 8080:80 >/tmp/pf-manual.log 2>&1 & PF=$!; sleep 4
 {
   echo '$ kubectl port-forward service/gateway 8080:80'

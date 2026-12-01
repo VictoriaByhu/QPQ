@@ -31,7 +31,7 @@ curl -s -X POST http://localhost:5000/auth/login -H 'Content-Type: application/j
 
 ### Kubernetes (Лаб. 10)
 
-Ту саму платформу можна розгорнути в локальному кластері двома способами: `aspirate` (із моделі AppHost) і вручну (`k8s/manual`). Кроки, перевірки й порівняння — у розділі [Лаб. 10](#лаб-10-розгортання-в-kubernetes-aspir8aspirate-і-ручний-деплой), скріншоти (текстові виводи `kubectl`) — у [docs/lab10/evidence](docs/lab10/evidence), відповіді на контрольні питання — у [docs/lab10-kubernetes.md](docs/lab10-kubernetes.md).
+Ту саму платформу можна розгорнути в локальному кластері двома способами: `aspirate` (із моделі AppHost) і вручну (`deploy/k8s`). Кроки, перевірки й порівняння — у розділі [Лаб. 10](#лаб-10-розгортання-в-kubernetes-aspir8aspirate-і-ручний-деплой), скріншоти (текстові виводи `kubectl`) — у [docs/lab10/evidence](docs/lab10/evidence), відповіді на контрольні питання — у [docs/lab10-kubernetes.md](docs/lab10-kubernetes.md).
 
 ```bash
 kubectl port-forward service/gateway 8080:80          # ручний деплой (для aspirate: 8080:5000)
@@ -1063,12 +1063,12 @@ Catalog.Api ──publish──▶ [catalog-events] topic ──skill.*──▶
 | Що | Де |
 |---|---|
 | Маніфести aspirate (без секретів) | [Platform.AppHost/aspirate-output](Platform.AppHost/aspirate-output), вхідний маніфест Aspire — [manifest.json](Platform.AppHost/manifest.json) |
-| Скрипт генерації (aspirate + виправлення Aspire 13) | [k8s/scripts/aspirate-generate.sh](k8s/scripts/aspirate-generate.sh) |
-| Додатковий Job: схема БД UserSkills | [k8s/aspirate-extras/userskills-db-init-job.yaml](k8s/aspirate-extras/userskills-db-init-job.yaml) |
-| Ручні маніфести (Deployment, Service, ConfigMap) | [k8s/manual](k8s/manual) (+ `infra/`: SQL Server, Redis, RabbitMQ) |
+| Скрипт генерації (aspirate + виправлення Aspire 13) | [deploy/k8s/scripts/aspirate-generate.sh](deploy/k8s/scripts/aspirate-generate.sh) |
+| Додатковий Job: схема БД UserSkills | [deploy/k8s/aspirate-extras/userskills-db-init-job.yaml](deploy/k8s/aspirate-extras/userskills-db-init-job.yaml) |
+| Ручні маніфести (Deployment, Service, ConfigMap) | [deploy/k8s](deploy/k8s) (+ `infra/`: SQL Server, Redis, RabbitMQ) |
 | Dockerfile (багатоетапні) | [Services/Catalog/Catalog.Api/Dockerfile](Services/Catalog/Catalog.Api/Dockerfile), [Platform.ApiGateway/Dockerfile](Platform.ApiGateway/Dockerfile) |
-| Secrets (kubectl, значень у git немає) | [k8s/scripts/create-manual-secrets.sh](k8s/scripts/create-manual-secrets.sh) |
-| Токен для curl, демонстрація контрольних точок | [k8s/scripts/mint-jwt.py](k8s/scripts/mint-jwt.py), [k8s/scripts/lab10-demo.sh](k8s/scripts/lab10-demo.sh) |
+| Secrets (kubectl, значень у git немає) | [deploy/k8s/scripts/create-manual-secrets.sh](deploy/k8s/scripts/create-manual-secrets.sh) |
+| Токен для curl, демонстрація контрольних точок | [deploy/k8s/scripts/mint-jwt.py](deploy/k8s/scripts/mint-jwt.py), [deploy/k8s/scripts/lab10-demo.sh](deploy/k8s/scripts/lab10-demo.sh) |
 | Виводи `kubectl` і відповіді API («скріншоти») | [docs/lab10/evidence](docs/lab10/evidence) |
 
 ### Підготовка кластера (один раз)
@@ -1089,11 +1089,11 @@ echo '[host."http://kind-registry:5000"]' | podman exec -i qpq-control-plane tee
 
 ```bash
 export ASPIRATE_SECRET_PASSWORD='<пароль шифрування aspirate-state.json>'
-k8s/scripts/aspirate-generate.sh            # AppHost -> manifest.json -> образи (podman) -> Platform.AppHost/aspirate-output
+deploy/k8s/scripts/aspirate-generate.sh            # AppHost -> manifest.json -> образи (podman) -> Platform.AppHost/aspirate-output
 cd Platform.AppHost && aspirate apply -k kind-qpq -i ./aspirate-output     # або kubectl apply -k ./aspirate-output
 kubectl create configmap userskills-sql-scripts --from-file=db/p1/userskills.schema.sql \
   --from-file=db/p1/userskills.procedures.sql --from-file=db/p1/userskills.seed.sql
-kubectl apply -f k8s/aspirate-extras/userskills-db-init-job.yaml           # схема UserSkills (локально її накочує AppHost)
+kubectl apply -f deploy/k8s/aspirate-extras/userskills-db-init-job.yaml           # схема UserSkills (локально її накочує AppHost)
 kubectl port-forward service/gateway 8080:5000                             # порт із kubectl get services
 aspirate destroy -k kind-qpq -i ./aspirate-output                          # перед Частиною 2
 ```
@@ -1104,7 +1104,7 @@ aspirate destroy -k kind-qpq -i ./aspirate-output                          # п�
 - **Ресурси `annotated.string`** (`*-uri-encoded`) aspirate не розуміє, тому рядки підключення MongoDB/RabbitMQ лишалися б з плейсхолдерами `{mongo-password-uri-encoded.value}` (`ACCESS_REFUSED`). `aspirate-generate.sh` підставляє замість них сам пароль.
 - **Віддалені БД з User Secrets** AppHost перекриваються порожніми `ConnectionStrings__*`, щоб у кластері працювали власні SQL Server і MongoDB.
 - **Схема UserSkills.** Локально її накочує AppHost після старту бази; у кластері це робить одноразовий Job зі скриптами `db/p1`.
-- **Секрети.** Рядки підключення aspirate кладе в Secret (шифрує в `aspirate-state.json`, у git його немає), але JWT-ключ і паролі контейнерів потрапляють у відкриті ConfigMap/StatefulSet. У репозиторій `aspirate-output` потрапляє після `k8s/scripts/sanitize-aspirate-output.py` (значення замінено на `<redacted>`), тому для розгортання його треба згенерувати заново.
+- **Секрети.** Рядки підключення aspirate кладе в Secret (шифрує в `aspirate-state.json`, у git його немає), але JWT-ключ і паролі контейнерів потрапляють у відкриті ConfigMap/StatefulSet. У репозиторій `aspirate-output` потрапляє після `deploy/k8s/scripts/sanitize-aspirate-output.py` (значення замінено на `<redacted>`), тому для розгортання його треба згенерувати заново.
 - `aspirate apply` не працює зі шляхом, що містить пробіли (`kubectl` отримує розбитий аргумент) — використано symlink без пробілів.
 
 Результат: усі 11 подів `Running` без перезапусків (SQL Server, MongoDB, Redis, RabbitMQ, `userskills-api`, `catalog-api`, `matching-api`, `payments-api`, `auth-api`, `aggregator`, `gateway`), `GET /api/skills` через port-forward проходить Gateway → catalog-api ([part1-aspirate-pods-services.txt](docs/lab10/evidence/part1-aspirate-pods-services.txt), [part1-gateway-api-skills.txt](docs/lab10/evidence/part1-gateway-api-skills.txt)).
@@ -1117,13 +1117,13 @@ podman --cgroup-manager=cgroupfs build -t gateway:v1     -f Platform.ApiGateway/
 # docker.io/library/<ім'я>:v1 — так kubelet нормалізує `image: catalog-api:v1`
 for i in catalog-api gateway; do podman tag localhost/$i:v1 docker.io/library/$i:v1; podman save -o /tmp/$i.tar docker.io/library/$i:v1; kind load image-archive /tmp/$i.tar --name qpq; done
 
-k8s/scripts/create-manual-secrets.sh                      # kubectl create secret generic ... (паролі випадкові, у git їх немає)
-kubectl apply -f k8s/manual/infra                         # SQL Server (PVC), Redis, RabbitMQ
-kubectl apply -f k8s/manual                               # ConfigMap, Deployment (2 репліки) і Service gateway та catalog-api
+deploy/k8s/scripts/create-manual-secrets.sh                      # kubectl create secret generic ... (паролі випадкові, у git їх немає)
+kubectl apply -f deploy/k8s/infra                         # SQL Server (PVC), Redis, RabbitMQ
+kubectl apply -f deploy/k8s                               # ConfigMap, Deployment (2 репліки) і Service gateway та catalog-api
 kubectl port-forward service/gateway 8080:80
-TOKEN=$(JWT_SECRET_KEY=$(kubectl get secret gateway-secrets -o jsonpath='{.data.Jwt__SecretKey}' | base64 -d) python3 k8s/scripts/mint-jwt.py admin)
+TOKEN=$(JWT_SECRET_KEY=$(kubectl get secret gateway-secrets -o jsonpath='{.data.Jwt__SecretKey}' | base64 -d) python3 deploy/k8s/scripts/mint-jwt.py admin)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/skills
-k8s/scripts/lab10-demo.sh                                 # контрольні точки → docs/lab10/evidence
+deploy/k8s/scripts/lab10-demo.sh                                 # контрольні точки → docs/lab10/evidence
 ```
 
 - **Health checks з Лаб. 07:** `livenessProbe` → `/health/live` (лише процес), `readinessProbe` → `/health/ready` (SQL Server тощо), `startupProbe` → `/health/startup` (час на міграції EF Core).
