@@ -29,6 +29,15 @@ curl -s -X POST http://localhost:5000/auth/login -H 'Content-Type: application/j
 # 2) інші режими: dotnet user-secrets set "Auth:Mode" "IdentityServer" --project Platform.AppHost   (або "Keycloak", "None")
 ```
 
+### Kubernetes (Лаб. 10)
+
+Ту саму платформу можна розгорнути в локальному кластері двома способами: `aspirate` (із моделі AppHost) і вручну (`k8s/manual`). Кроки, перевірки й порівняння — у розділі [Лаб. 10](#лаб-10-розгортання-в-kubernetes-aspir8aspirate-і-ручний-деплой), скріншоти (текстові виводи `kubectl`) — у [docs/lab10/evidence](docs/lab10/evidence), відповіді на контрольні питання — у [docs/lab10-kubernetes.md](docs/lab10-kubernetes.md).
+
+```bash
+kubectl port-forward service/gateway 8080:80          # ручний деплой (для aspirate: 8080:5000)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/skills   # аналог /api/products з методички
+```
+
 ### Приклади curl через Gateway
 
 Усі запити йдуть на `http://localhost:5000`. Gateway додає у відповідь заголовок `X-Correlation-Id` (той самий id бачать усі сервіси та Aggregator в Structured logs і trace); власний id можна передати у запиті.
@@ -1046,3 +1055,101 @@ Catalog.Api ──publish──▶ [catalog-events] topic ──skill.*──▶
 ## Лаб. 09: автентифікація та авторизація
 
 Опис, схеми, команди запуску Auth Service / IdentityServer / Keycloak + Pulumi, Postman-колекція, фактична таблиця перевірки матриці та відповіді на контрольні питання: **[docs/lab09-auth.md](docs/lab09-auth.md)**.
+
+## Лаб. 10: розгортання в Kubernetes (Aspir8/aspirate і ручний деплой)
+
+Платформу з Лаб. 05–09 розгорнуто в локальному кластері Kubernetes двома способами: автоматично з моделі AppHost інструментом **aspirate** (Частина 1) і вручну власними YAML (Частини 2–3). Методичка передбачає Docker Desktop; тут використано **kind** на rootless **podman** (Arch Linux), `kubectl` v1.37, `aspirate` 9.1.0, .NET SDK 10. Назви з методички адаптовано до QPQ: замість `orders-api`/`/api/products` — `catalog-api`/`userskills-api`/`matching-api` і `GET /api/skills` (усі маршрути Gateway вимагають JWT з Лаб. 09).
+
+| Що | Де |
+|---|---|
+| Маніфести aspirate (без секретів) | [Platform.AppHost/aspirate-output](Platform.AppHost/aspirate-output), вхідний маніфест Aspire — [manifest.json](Platform.AppHost/manifest.json) |
+| Скрипт генерації (aspirate + виправлення Aspire 13) | [k8s/scripts/aspirate-generate.sh](k8s/scripts/aspirate-generate.sh) |
+| Додатковий Job: схема БД UserSkills | [k8s/aspirate-extras/userskills-db-init-job.yaml](k8s/aspirate-extras/userskills-db-init-job.yaml) |
+| Ручні маніфести (Deployment, Service, ConfigMap) | [k8s/manual](k8s/manual) (+ `infra/`: SQL Server, Redis, RabbitMQ) |
+| Dockerfile (багатоетапні) | [Services/Catalog/Catalog.Api/Dockerfile](Services/Catalog/Catalog.Api/Dockerfile), [Platform.ApiGateway/Dockerfile](Platform.ApiGateway/Dockerfile) |
+| Secrets (kubectl, значень у git немає) | [k8s/scripts/create-manual-secrets.sh](k8s/scripts/create-manual-secrets.sh) |
+| Токен для curl, демонстрація контрольних точок | [k8s/scripts/mint-jwt.py](k8s/scripts/mint-jwt.py), [k8s/scripts/lab10-demo.sh](k8s/scripts/lab10-demo.sh) |
+| Виводи `kubectl` і відповіді API («скріншоти») | [docs/lab10/evidence](docs/lab10/evidence) |
+
+### Підготовка кластера (один раз)
+
+```bash
+export KIND_EXPERIMENTAL_PROVIDER=podman
+kind create cluster --name qpq                                  # контекст kind-qpq
+dotnet tool install -g aspirate
+# Локальний реєстр, куди aspirate пушить образи (kind-вузол тягне їх звідти; схема з документації kind):
+podman run -d --restart=always -p 127.0.0.1:5001:5000 --network kind --name kind-registry docker.io/library/registry:2
+podman exec qpq-control-plane mkdir -p /etc/containerd/certs.d/localhost:5001
+echo '[host."http://kind-registry:5000"]' | podman exec -i qpq-control-plane tee /etc/containerd/certs.d/localhost:5001/hosts.toml
+```
+
+> `podman build` у цьому середовищі потребує `--cgroup-manager=cgroupfs` (немає systemd-сесії). Образи для ручного деплою завантажуються у вузол без реєстру: `podman save` → `kind load image-archive`, тому в Deployment `imagePullPolicy: IfNotPresent`.
+
+### Частина 1. aspirate
+
+```bash
+export ASPIRATE_SECRET_PASSWORD='<пароль шифрування aspirate-state.json>'
+k8s/scripts/aspirate-generate.sh            # AppHost -> manifest.json -> образи (podman) -> Platform.AppHost/aspirate-output
+cd Platform.AppHost && aspirate apply -k kind-qpq -i ./aspirate-output     # або kubectl apply -k ./aspirate-output
+kubectl create configmap userskills-sql-scripts --from-file=db/p1/userskills.schema.sql \
+  --from-file=db/p1/userskills.procedures.sql --from-file=db/p1/userskills.seed.sql
+kubectl apply -f k8s/aspirate-extras/userskills-db-init-job.yaml           # схема UserSkills (локально її накочує AppHost)
+kubectl port-forward service/gateway 8080:5000                             # порт із kubectl get services
+aspirate destroy -k kind-qpq -i ./aspirate-output                          # перед Частиною 2
+```
+
+Що довелося доробити, бо `aspirate` 9.1 старший за Aspire 13 (усе зафіксовано в коді, не руками):
+
+- **`containerPort: 0` у gateway.** Ендпоінт `public` має фіксований порт 5000 без `targetPort`. У `AppHost.cs` у режимі публікації (`IsPublishMode`) задано `targetPort: 8080`; локальний запуск не змінився.
+- **Ресурси `annotated.string`** (`*-uri-encoded`) aspirate не розуміє, тому рядки підключення MongoDB/RabbitMQ лишалися б з плейсхолдерами `{mongo-password-uri-encoded.value}` (`ACCESS_REFUSED`). `aspirate-generate.sh` підставляє замість них сам пароль.
+- **Віддалені БД з User Secrets** AppHost перекриваються порожніми `ConnectionStrings__*`, щоб у кластері працювали власні SQL Server і MongoDB.
+- **Схема UserSkills.** Локально її накочує AppHost після старту бази; у кластері це робить одноразовий Job зі скриптами `db/p1`.
+- **Секрети.** Рядки підключення aspirate кладе в Secret (шифрує в `aspirate-state.json`, у git його немає), але JWT-ключ і паролі контейнерів потрапляють у відкриті ConfigMap/StatefulSet. У репозиторій `aspirate-output` потрапляє після `k8s/scripts/sanitize-aspirate-output.py` (значення замінено на `<redacted>`), тому для розгортання його треба згенерувати заново.
+- `aspirate apply` не працює зі шляхом, що містить пробіли (`kubectl` отримує розбитий аргумент) — використано symlink без пробілів.
+
+Результат: усі 11 подів `Running` без перезапусків (SQL Server, MongoDB, Redis, RabbitMQ, `userskills-api`, `catalog-api`, `matching-api`, `payments-api`, `auth-api`, `aggregator`, `gateway`), `GET /api/skills` через port-forward проходить Gateway → catalog-api ([part1-aspirate-pods-services.txt](docs/lab10/evidence/part1-aspirate-pods-services.txt), [part1-gateway-api-skills.txt](docs/lab10/evidence/part1-gateway-api-skills.txt)).
+
+### Частини 2–3. Ручний деплой, ConfigMap і Secret
+
+```bash
+podman --cgroup-manager=cgroupfs build -t catalog-api:v1 -f Services/Catalog/Catalog.Api/Dockerfile .
+podman --cgroup-manager=cgroupfs build -t gateway:v1     -f Platform.ApiGateway/Dockerfile .
+# docker.io/library/<ім'я>:v1 — так kubelet нормалізує `image: catalog-api:v1`
+for i in catalog-api gateway; do podman tag localhost/$i:v1 docker.io/library/$i:v1; podman save -o /tmp/$i.tar docker.io/library/$i:v1; kind load image-archive /tmp/$i.tar --name qpq; done
+
+k8s/scripts/create-manual-secrets.sh                      # kubectl create secret generic ... (паролі випадкові, у git їх немає)
+kubectl apply -f k8s/manual/infra                         # SQL Server (PVC), Redis, RabbitMQ
+kubectl apply -f k8s/manual                               # ConfigMap, Deployment (2 репліки) і Service gateway та catalog-api
+kubectl port-forward service/gateway 8080:80
+TOKEN=$(JWT_SECRET_KEY=$(kubectl get secret gateway-secrets -o jsonpath='{.data.Jwt__SecretKey}' | base64 -d) python3 k8s/scripts/mint-jwt.py admin)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/skills
+k8s/scripts/lab10-demo.sh                                 # контрольні точки → docs/lab10/evidence
+```
+
+- **Health checks з Лаб. 07:** `livenessProbe` → `/health/live` (лише процес), `readinessProbe` → `/health/ready` (SQL Server тощо), `startupProbe` → `/health/startup` (час на міграції EF Core).
+- **ConfigMap** `gateway-config` / `catalog-config`: `ASPNETCORE_ENVIRONMENT=Production`, `Auth__Mode`, адреси сервісів `services__catalog-api__http__0=http://catalog-api` (у форматі Aspire з Лаб. 05, тому код Gateway не змінено).
+- **Secret** `catalog-secrets`: `ConnectionStrings__CatalogDb`, `ConnectionStrings__redis`, `ConnectionStrings__messaging`, `Jwt__SecretKey`; `gateway-secrets`: `Jwt__SecretKey`. Підключено через `envFrom.secretRef`.
+- **Gateway** у ручному деплої не має Aggregator, тому `/health/ready` дає `Degraded` (HTTP 200): прямі маршрути працюють, `aggregator` у готовності лише попереджає.
+
+Контрольні точки ([part2-manual-self-healing-readiness.txt](docs/lab10/evidence/part2-manual-self-healing-readiness.txt), [part3-manual-config-secret.txt](docs/lab10/evidence/part3-manual-config-secret.txt)):
+
+1. Після `kubectl delete pod` Deployment одразу створює новий под (спершу `0/1`, за кілька секунд `1/1`).
+2. Після `kubectl scale deploy/sql --replicas=0` обидва поди `catalog-api` стають `0/1` (readiness), `RESTARTS` не зростає (liveness не залежить від бази), Endpoints порожні, Gateway віддає 502. Це відбувається не миттєво: SQL Server гасне ~30 с, плюс три невдалі проби по 10 с.
+3. Після повернення бази поди знову `1/1` без перезапусків (SQL Server на PVC, інакше база зникла б разом з подом).
+4. Зміна ConfigMap потрапляє в контейнер лише після `kubectl rollout restart deploy/gateway`; `kubectl get secret -o yaml` показує Base64, який декодується назад.
+
+### Порівняння: aspirate vs ручні маніфести
+
+| Аспект | Згенероване aspirate | Ручне |
+|---|---|---|
+| Охоплення | уся платформа (11 ресурсів AppHost) одним kustomize | лише gateway і catalog-api + мінімальна інфраструктура |
+| Репліки / оновлення | 1 репліка, `strategy: Recreate`, `minReadySeconds: 60`, `terminationGracePeriodSeconds: 180` | 2 репліки, типовий `RollingUpdate` |
+| Health checks | **немає** (aspirate не знає про `/health/*`) | liveness, readiness, startup з Лаб. 07 |
+| Service | порти як у контейнері (`8080`, `8443`, `8001`), без порту 80 | `80 → 8080`, окремий `grpc` |
+| Конфігурація | `<сервіс>-env` ConfigMap через `configMapGenerator`; адреси `services__*` уже в потрібному форматі | два ConfigMap лише з адресами й режимами |
+| Секрети | Secret із рядків підключення; **JWT-ключ і паролі контейнерів — у відкритому ConfigMap** | усі паролі, рядки підключення й JWT — у Secret (`kubectl create`) |
+| Образи | `localhost:5001/<ім'я>:v1`, збирає `dotnet publish /t:PublishContainer`, пушить у реєстр | власні багатоетапні Dockerfile, локальний образ + `IfNotPresent` |
+| Сховище | StatefulSet + `volumeClaimTemplates` (1 Gi) для баз | Deployment + PVC для SQL Server |
+| Інші обмеження | `containerPort: 0`, `annotated.string`, немає ініціалізації БД | усе доводиться писати, але кожне рішення явне |
+
+Висновок: aspirate швидко дає працюючий каркас (імена Service, формат `services__…`, пароли, StatefulSet-и), але для production його вихід потребує доробок — probes, ресурси, репліки, винесення секретів із ConfigMap, ініціалізація БД. Ручні маніфести повільніші, зате повністю контрольовані.
