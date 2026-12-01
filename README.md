@@ -18,6 +18,17 @@ dotnet run --project Platform.AppHost --launch-profile http
 | Swagger кожного сервісу | Dashboard → ресурс → Endpoints → `/swagger` |
 | **RabbitMQ Management UI** (Лаб. 8; логін `guest`, пароль з Dashboard → `messaging` → Environment `RABBITMQ_DEFAULT_PASS`) | http://localhost:15672 |
 
+### Автентифікація (Лаб. 09)
+
+Усі запити через Gateway тепер потребують токена. Режим вибирається `Auth:Mode` (за замовчуванням `Jwt`: власний Auth Service). Деталі, Postman і таблиця перевірки — у [docs/lab09-auth.md](docs/lab09-auth.md).
+
+```bash
+# 1) режим за замовчуванням (Auth Service): demo-користувачі admin / alice (паролі в User Secrets Auth.Api або appsettings.Development)
+curl -s -X POST http://localhost:5000/auth/login -H 'Content-Type: application/json' \
+  -d '{"usernameOrEmail":"admin","password":"<Seed:AdminPassword>"}'          # → accessToken (+ HttpOnly cookie refreshToken)
+# 2) інші режими: dotnet user-secrets set "Auth:Mode" "IdentityServer" --project Platform.AppHost   (або "Keycloak", "None")
+```
+
 ### Приклади curl через Gateway
 
 Усі запити йдуть на `http://localhost:5000`. Gateway додає у відповідь заголовок `X-Correlation-Id` (той самий id бачать усі сервіси та Aggregator в Structured logs і trace); власний id можна передати у запиті.
@@ -1031,3 +1042,7 @@ Catalog.Api ──publish──▶ [catalog-events] topic ──skill.*──▶
 ### Тести
 
 `dotnet test Platform.slnx`: `Platform.Tests/EventBusTests` (контракт і JSON події, топологія, передача trace context через заголовки-`byte[]`), наявні тести сервісів проходять без брокера завдяки `NoOpEventPublisher`.
+
+## Лаб. 09: автентифікація та авторизація
+
+Опис, схеми, команди запуску Auth Service / IdentityServer / Keycloak + Pulumi, Postman-колекція, фактична таблиця перевірки матриці та відповіді на контрольні питання: **[docs/lab09-auth.md](docs/lab09-auth.md)**.

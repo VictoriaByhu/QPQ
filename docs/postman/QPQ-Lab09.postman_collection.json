@@ -1,0 +1,697 @@
+{
+  "info": {
+    "name": "QPQ Lab 09: Auth",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Auth Service (JWT), Duende IdentityServer, Keycloak (RPT). Токен підставляється змінною {{token}}: скопіюй потрібний (jwtToken / isToken / kcRpt_<role>) або зміни авторизацію на рівні папки."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "identityServer",
+      "value": "http://localhost:5100"
+    },
+    {
+      "key": "keycloak",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "catalog",
+      "value": "http://localhost:5242"
+    },
+    {
+      "key": "payments",
+      "value": "http://localhost:5243"
+    },
+    {
+      "key": "adminPassword",
+      "value": "<Seed:AdminPassword>"
+    },
+    {
+      "key": "userPassword",
+      "value": "<Seed:UserPassword>"
+    },
+    {
+      "key": "postmanSecret",
+      "value": "<pulumi stack output PostmanClientSecret --show-secrets>"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Auth Service (JWT)",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"bob\",\n  \"email\": \"bob@example.com\",\n  \"password\": \"Passw0rd!x\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Dev outbox (verification link)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/auth/dev/outbox",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usernameOrEmail\": \"admin\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('jwtToken', j.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (alice)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usernameOrEmail\": \"alice\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('jwtUserToken', j.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token (cookie)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/auth/refresh-token",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('jwtToken', j.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gateway}}/auth/logout"
+          }
+        },
+        {
+          "name": "Users (admin only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/users"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. IdentityServer (OAuth2)",
+      "item": [
+        {
+          "name": "Token: aggregator_service (Client Credentials)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{identityServer}}/connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aggregator_service"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "aggregator-dev-secret"
+                },
+                {
+                  "key": "scope",
+                  "value": "catalog.read userskills.read matches.read"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('isToken', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Discovery",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{identityServer}}/.well-known/openid-configuration",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Keycloak (UMA / RPT)",
+      "item": [
+        {
+          "name": "Login admin.user (password grant)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{postmanSecret}}"
+                },
+                {
+                  "key": "username",
+                  "value": "admin.user"
+                },
+                {
+                  "key": "password",
+                  "value": "Passw0rd!"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcAccess_admin', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login manager.user (password grant)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{postmanSecret}}"
+                },
+                {
+                  "key": "username",
+                  "value": "manager.user"
+                },
+                {
+                  "key": "password",
+                  "value": "Passw0rd!"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcAccess_manager', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login user.user (password grant)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{postmanSecret}}"
+                },
+                {
+                  "key": "username",
+                  "value": "user.user"
+                },
+                {
+                  "key": "password",
+                  "value": "Passw0rd!"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcAccess_user', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login guest.user (password grant)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "postman"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{postmanSecret}}"
+                },
+                {
+                  "key": "username",
+                  "value": "guest.user"
+                },
+                {
+                  "key": "password",
+                  "value": "Passw0rd!"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcAccess_guest', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RPT admin.user → catalog-api (UMA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kcAccess_admin}}"
+              }
+            ],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "urn:ietf:params:oauth:grant-type:uma-ticket"
+                },
+                {
+                  "key": "audience",
+                  "value": "catalog-api"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcRpt_admin', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RPT manager.user → catalog-api (UMA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kcAccess_manager}}"
+              }
+            ],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "urn:ietf:params:oauth:grant-type:uma-ticket"
+                },
+                {
+                  "key": "audience",
+                  "value": "catalog-api"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcRpt_manager', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RPT user.user → catalog-api (UMA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kcAccess_user}}"
+              }
+            ],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "urn:ietf:params:oauth:grant-type:uma-ticket"
+                },
+                {
+                  "key": "audience",
+                  "value": "catalog-api"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcRpt_user', j.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "RPT guest.user → catalog-api (UMA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{kcAccess_guest}}"
+              }
+            ],
+            "url": "{{keycloak}}/realms/DevRealmDrivers/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "urn:ietf:params:oauth:grant-type:uma-ticket"
+                },
+                {
+                  "key": "audience",
+                  "value": "catalog-api"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('kcRpt_guest', j.access_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Матриця прав (підстав {{token}})",
+      "item": [
+        {
+          "name": "GET categories (catalog:read)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{catalog}}/api/categories"
+          }
+        },
+        {
+          "name": "POST categories (catalog:create)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalog}}/api/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"matrix-test\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PUT skill (catalog:update)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{catalog}}/api/skills/999999",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"x\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE skill (catalog:delete)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{catalog}}/api/skills/999999"
+          }
+        },
+        {
+          "name": "GET payments (payments:read)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{payments}}/api/payments"
+          }
+        },
+        {
+          "name": "POST payments/process (payments:process)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{payments}}/api/payments/process",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
