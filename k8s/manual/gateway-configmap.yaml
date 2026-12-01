@@ -1,0 +1,16 @@
+# Адреси сервісів для YARP Gateway (Лаб. 10, Частина 3). Подвійне підкреслення = двокрапка в конфігурації .NET:
+# services__catalog-api__http__0 -> services:catalog-api:http:0 — так само Aspire передавав адреси в Лаб. 05, тож код Gateway не змінюється.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_URLS: "http://+:8080"
+  Auth__Mode: "Jwt"
+  services__catalog-api__http__0: "http://catalog-api"        # DNS-ім'я Service
+  services__userskills-api__http__0: "http://userskills-api"  # ці сервіси в ручному деплої не розгорнуті — маршрути до них дадуть 502/504
+  services__matching-api__http__0: "http://matching-api"
+  services__aggregator__http__0: "http://aggregator"
+  services__payments-api__http__0: "http://payments-api"
+  services__auth-api__http__0: "http://auth-api"
