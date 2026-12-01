@@ -1,0 +1,25 @@
+resources:
+- deployment.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: aggregator-env
+  literals:
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+    - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    - HTTP_PORTS=8080
+    - REVIEWS_API_HTTP=http://reviews-api:8080
+    - services__reviews-api__http__0=http://reviews-api:8080
+    - REDIS_HOST=redis
+    - REDIS_PORT=6379
+    - REDIS_PASSWORD=FNAPrGM23PoR20iW1iva77
+    - REDIS_URI=http://:{redis-password-uri-encoded.value}@redis:6379
+    - ASPNETCORE_URLS=http://+:8080;
+
+secretGenerator:
+- name: aggregator-secrets
+  envs:
+  - .aggregator.secrets
