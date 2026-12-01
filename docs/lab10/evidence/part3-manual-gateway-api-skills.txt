@@ -1,0 +1,12 @@
+$ kubectl port-forward service/gateway 8080:80
+$ curl -i http://localhost:8080/api/skills                       # без токена
+HTTP/1.1 401 Unauthorized
+
+$ curl -H "Authorization: Bearer <JWT>" "http://localhost:8080/api/skills?pageSize=2"   # Gateway -> catalog-api
+{"items":[{"id":4,"name":"UI-дизайн","slug":"ui-design","categoryId":4,"categoryName":"Дизайн","tags":[]},{"id":2,"name":"Англійська розмовна","slug":"english-speaking","categoryId":2,"categoryName":"Мови","tags":[]}],"totalCount":6,"page":1,"pageSize":2,"totalPages":3,"hasNext":true,"hasPrevious":false}
+HTTP 200
+
+$ kubectl logs deploy/gateway | grep catalog   # service discovery: ім'я Service -> адреса
+Found 2 pods, using pod/gateway-779788c457-pgz2r
+"targetUrl":"http://catalog-api/api/skills"
+"targetUrl":"http://catalog-api/api/skills?pageSize=2"

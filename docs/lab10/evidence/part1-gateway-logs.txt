@@ -1,0 +1,4 @@
+$ kubectl logs deploy/gateway | grep catalog
+      5 "@mt":"{Method} {Path} -> route {Route}, cluster {Cluster}, destination {Destination}: {StatusCode}, {ResponseSize} bytes in {Elapsed} ms"
+      1 "targetUrl":"http://catalog-api:8080/api/skills?pageSize=2"
+      1 "targetUrl":"http://catalog-api:8080/api/skills?pageSize=3"

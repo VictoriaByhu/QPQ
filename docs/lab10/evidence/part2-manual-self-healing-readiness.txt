@@ -1,0 +1,28 @@
+### 1. Видалення пода: Deployment одразу створює новий
+  catalog-api-5db6bfb765-j2bdt       READY=1/1  Running   RESTARTS=0
+  catalog-api-5db6bfb765-pnmzj       READY=1/1  Running   RESTARTS=0
+$ kubectl delete pod/catalog-api-5db6bfb765-j2bdt
+pod "catalog-api-5db6bfb765-j2bdt" deleted from default namespace
+  catalog-api-5db6bfb765-9n9bt       READY=0/1  Running   RESTARTS=0
+  catalog-api-5db6bfb765-pnmzj       READY=1/1  Running   RESTARTS=0
+  ...через кілька секунд:
+  catalog-api-5db6bfb765-9n9bt       READY=1/1  Running   RESTARTS=0
+  catalog-api-5db6bfb765-pnmzj       READY=1/1  Running   RESTARTS=0
+
+### 2. База недоступна: readiness -> NotReady, але БЕЗ перезапуску (liveness не залежить від залежностей)
+$ kubectl scale deploy/sql --replicas=0
+deployment.apps/sql scaled
+  catalog-api-5db6bfb765-9n9bt       READY=0/1  Running   RESTARTS=0
+  catalog-api-5db6bfb765-pnmzj       READY=0/1  Running   RESTARTS=0
+$ kubectl get endpoints catalog-api   # NotReady поди виключені з Service
+  catalog-api         10m
+$ curl -H "Authorization: Bearer <JWT>" http://localhost:8080/api/skills
+  HTTP 502 (у Service немає готових подів)
+$ kubectl describe pod -l app=catalog-api | grep -i "readiness probe failed"
+
+### 3. База повернулась: поди знову Ready, без жодного перезапуску
+$ kubectl scale deploy/sql --replicas=1
+deployment.apps/sql scaled
+  catalog-api-5db6bfb765-9n9bt       READY=1/1  Running   RESTARTS=0
+  catalog-api-5db6bfb765-pnmzj       READY=1/1  Running   RESTARTS=0
+  HTTP 200

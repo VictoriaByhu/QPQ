@@ -1,0 +1,17 @@
+$ kubectl get pods,services   # після ручного розгортання
+NAME                               READY   STATUS    RESTARTS   AGE
+pod/catalog-api-5db6bfb765-j2bdt   1/1     Running   0          9s
+pod/catalog-api-5db6bfb765-pnmzj   1/1     Running   0          15s
+pod/gateway-779788c457-pgz2r       1/1     Running   0          8m19s
+pod/gateway-779788c457-r96c6       1/1     Running   0          8m19s
+pod/messaging-7ffb76cd67-rgxfw     1/1     Running   0          8m19s
+pod/redis-887c454b6-pz7kl          1/1     Running   0          8m19s
+pod/sql-755f9766c5-n6qdh           1/1     Running   0          56s
+
+NAME                  TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)              AGE
+service/catalog-api   ClusterIP   10.96.63.59     <none>        80/TCP,8001/TCP      8m19s
+service/gateway       ClusterIP   10.96.143.198   <none>        80/TCP               8m19s
+service/kubernetes    ClusterIP   10.96.0.1       <none>        443/TCP              35m
+service/messaging     ClusterIP   10.96.48.132    <none>        5672/TCP,15672/TCP   8m19s
+service/redis         ClusterIP   10.96.105.33    <none>        6379/TCP             8m19s
+service/sql           ClusterIP   10.96.188.197   <none>        1433/TCP             8m19s
