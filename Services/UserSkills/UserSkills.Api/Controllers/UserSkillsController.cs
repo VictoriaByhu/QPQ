@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Platform.Security;
 using UserSkills.Api.Services;
 using UserSkills.Bll.Dtos;
 using UserSkills.Bll.Services;
@@ -13,6 +14,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
 {
     /// <summary>Список навичок поточного користувача з фільтрами та пагінацією.</summary>
     [HttpGet]
+    [RequirePermission(Permissions.UserSkills.Read)]
     [ProducesResponseType<IReadOnlyList<UserSkillSummaryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -24,6 +26,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
 
     /// <summary>Активні записи за навичкою разом з її назвою (JOIN, Dapper multi-mapping).</summary>
     [HttpGet("by-skill/{skillId:int}")]
+    [RequirePermission(Permissions.UserSkills.Read)]
     [ProducesResponseType<IReadOnlyList<UserSkillSummaryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<IReadOnlyList<UserSkillSummaryDto>>> ListBySkill(
@@ -33,6 +36,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
 
     /// <summary>Запис із деталями, мовами та доступністю.</summary>
     [HttpGet("{id:int}")]
+    [RequirePermission(Permissions.UserSkills.Read)]
     [ProducesResponseType<UserSkillDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserSkillDto>> GetById(int id, CancellationToken ct)
@@ -40,6 +44,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
 
     /// <summary>Додати навичку (запис, деталі, мови, доступність і журнал — в одній транзакції).</summary>
     [HttpPost]
+    [RequirePermission(Permissions.UserSkills.Create)]
     [ProducesResponseType<UserSkillDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -52,6 +57,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
 
     /// <summary>Оновити рівень, деталі, мови й доступність (потрібна актуальна RowVersion).</summary>
     [HttpPut("{id:int}")]
+    [RequirePermission(Permissions.UserSkills.Update)]
     [ProducesResponseType<UserSkillDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -63,6 +69,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
 
     /// <summary>Змінити статус: Active/Paused -> Archived, Active &lt;-&gt; Paused. Archived — кінцевий.</summary>
     [HttpPost("{id:int}/status")]
+    [RequirePermission(Permissions.UserSkills.Approve)]
     [ProducesResponseType<RowVersionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -76,6 +83,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
     /// М'яке видалення. RowVersion — base64 з query-рядка (символ + потрібно передавати як %2B).
     /// </summary>
     [HttpDelete("{id:int}")]
+    [RequirePermission(Permissions.UserSkills.Delete)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -89,6 +97,7 @@ public class UserSkillsController(IUserSkillService userSkills, ICurrentUser cur
 
     /// <summary>Журнал змін статусу (лише власник).</summary>
     [HttpGet("{id:int}/history")]
+    [RequirePermission(Permissions.UserSkills.Read)]
     [ProducesResponseType<IReadOnlyList<StatusHistoryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

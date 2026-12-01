@@ -1,3 +1,4 @@
+using Platform.Security;
 using System.Reflection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.OpenApi.Models;
@@ -28,6 +29,9 @@ var connectionString = builder.Configuration.GetConnectionString("UserSkillsDb")
 
 // Логування (Serilog), трасування (OpenTelemetry), health checks і service discovery — зі спільного ServiceDefaults.
 builder.AddServiceDefaults();
+
+// Лаб. 09: автентифікація (JwtBearer за Auth:Mode) і авторизація за permissions; рішення про доступ приймає сам сервіс.
+builder.AddPlatformSecurity(Permissions.UserSkills.Resource);
 
 // gRPC-сервер (Лаб. 06): AddGrpc + LoggingInterceptor і окремий HTTP/2-endpoint, порт якого дає AppHost (GRPC_PORT).
 builder.AddGrpcServerDefaults();
@@ -123,6 +127,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UsePlatformSecurity();
 app.MapControllers();
 app.MapGrpcService<UserSkillsGrpcService>();
 app.MapGrpcHealthChecksService();               // grpc.health.v1.Health/Check — стан сервісу для Aggregator    // gRPC (HTTP/2) для Aggregator; REST лишається для зовнішніх клієнтів

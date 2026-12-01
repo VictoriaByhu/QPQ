@@ -26,6 +26,7 @@
     <ProjectReference Include="..\UserSkills.Bll\UserSkills.Bll.csproj" />
     <ProjectReference Include="..\UserSkills.Domain\UserSkills.Domain.csproj" />
     <ProjectReference Include="..\..\..\Platform.ServiceDefaults\Platform.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\Platform.Security\Platform.Security.csproj" />
   </ItemGroup>
 
 </Project>
